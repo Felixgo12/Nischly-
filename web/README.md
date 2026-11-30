@@ -1,0 +1,50 @@
+# Nischly – Weboberfläche
+
+Eine kleine Web-App (Next.js), damit du ohne Terminal arbeiten kannst:
+
+- **Login** – nur Konten aus `ALLOWED_EMAILS` kommen rein.
+- **YouTube-Suche** – Suchbegriff + Nische + Land, dann „Vorschau“ (speichert nichts)
+  oder „Suchen & speichern“. Aus einer Vorschau kannst du die Treffer danach
+  mit einem Klick speichern, ohne neu zu suchen (kostet kaum Quota).
+- **Creator-Tabelle** – Filter nach Nische, Status, Land, Abonnenten, Name.
+  Den Status kannst du direkt in der Tabelle ändern.
+- **Export** – Excel (.xlsx) oder CSV (öffnet sauber in deutschem Excel),
+  immer mit den gerade gesetzten Filtern.
+
+## Wie die Keys geschützt sind
+
+| Key | Wo er liegt | Sieht der Browser ihn? |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Vercel | ja – ist dafür gedacht, kann ohne Login nichts lesen |
+| `SUPABASE_SECRET_KEY`, `YOUTUBE_API_KEY` | Vercel | **nein** – nur der Server benutzt sie |
+
+Alle Daten laufen über `app/api/*`. Jede dieser Routen prüft zuerst,
+ob du eingeloggt bist und deine E-Mail freigeschaltet ist (`lib/auth.ts`).
+
+## Einrichtung (einmalig)
+
+### 1. Supabase: Login vorbereiten
+1. Supabase → **Authentication → Sign In / Providers**: „Allow new users to sign up“ **ausschalten**
+   (dann kann sich niemand selbst registrieren).
+2. **Authentication → Users → Add user → Create new user**: deine E-Mail + ein gutes Passwort,
+   Haken bei „Auto Confirm User“.
+
+### 2. Vercel: Seite online stellen
+1. Auf <https://vercel.com> mit GitHub einloggen (Hobby-Plan, kostenlos).
+2. **Add New → Project** → Repo `Nischly-` importieren.
+3. **Root Directory** auf `web` stellen (wichtig!). Framework erkennt Vercel selbst (Next.js).
+4. Unter **Environment Variables** die fünf Werte aus `.env.example` eintragen.
+   Die Keys findest du in Supabase unter **Project Settings → API Keys**.
+5. **Deploy** klicken. Danach bekommst du eine Adresse wie `nischly-xyz.vercel.app`.
+
+Ab jetzt baut Vercel die Seite bei jedem Merge in `main` automatisch neu.
+Eigene Domain später: Vercel → Project → **Settings → Domains** → `nischly.de` eintragen
+und den angezeigten DNS-Eintrag bei deinem Domain-Anbieter setzen.
+
+## Lokal starten (optional, für Entwickler)
+```bash
+cd web
+cp .env.example .env.local   # Werte eintragen
+npm install
+npm run dev                  # -> http://localhost:3000
+```
