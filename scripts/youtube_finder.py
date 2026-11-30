@@ -66,6 +66,16 @@ def channel_details(ids):
     return out
 
 
+def country_ok(ch, country, strict):
+    """Land-Filter: Viele Kanäle geben kein Land an.
+    Normal: Kanäle ohne Angabe bleiben drin, nur fremde Länder fliegen raus.
+    --strict-country: nur Kanäle, die ausdrücklich dieses Land angeben."""
+    c = ch["snippet"].get("country")
+    if c is None:
+        return not strict
+    return c.upper() == country.upper()
+
+
 def in_range(ch):
     s = ch.get("statistics", {})
     if s.get("hiddenSubscriberCount"):
@@ -149,7 +159,9 @@ def main():
     p.add_argument("--niche", required=True, help="slug aus Tabelle niches, z.B. fitness")
     p.add_argument("--query", required=True, help="Suchbegriff(e) für YouTube")
     p.add_argument("--pages", type=int, default=1, help="Suchseiten à 50 (je 100 Quota)")
-    p.add_argument("--region", default="DE")
+    p.add_argument("--region", default="DE", help="Land, z.B. DE, AT, CH")
+    p.add_argument("--strict-country", action="store_true",
+                   help="nur Kanäle, die das Land ausdrücklich angeben")
     p.add_argument("--language", default="de")
     p.add_argument("--dry-run", action="store_true", help="nur anzeigen, nichts speichern")
     a = p.parse_args()
@@ -161,10 +173,12 @@ def main():
 
     ids = search_channel_ids(a.query, a.pages, a.region, a.language)
     print(f"{len(ids)} Kanäle gefunden, lade Details …")
-    hits = [c for c in channel_details(ids) if in_range(c)]
+    hits = [c for c in channel_details(ids)
+            if in_range(c) and country_ok(c, a.region, a.strict_country)]
     print(f"{len(hits)} davon haben {MIN_SUBS:,}–{MAX_SUBS:,} Abos:")
     for c in hits:
-        print(f"  {int(c['statistics']['subscriberCount']):>6}  {c['snippet']['title']}")
+        land = c["snippet"].get("country", "??")
+        print(f"  {int(c['statistics']['subscriberCount']):>6}  [{land}]  {c['snippet']['title']}")
 
     if a.dry_run or not hits:
         return
