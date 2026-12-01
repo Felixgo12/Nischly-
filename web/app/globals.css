@@ -89,3 +89,8 @@ tr.sel td { background: #f5f6ff; }
 .range-scale span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .range-inputs { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0.5rem; }
 .range-inputs input { width: 100%; min-width: 0; }
+
+/* ---------- Aussortierte Treffer ---------- */
+.rejected { width: 100%; }
+.rejected summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; padding: 0.3rem 0; }
+.rejected td { color: var(--muted); }
