@@ -13,6 +13,7 @@ type SearchResult = {
   found: number;
   hits: Hit[];
   rejected?: Rejected[];
+  nextPageToken?: string | null;
   saved: { created: number; updated: number; folderId: string | null } | null;
   quota: number;
   range?: { min: number; max: number | null };
@@ -38,6 +39,10 @@ export default function Home() {
   const [region, setRegion] = useState("DE");
   const [strict, setStrict] = useState(false);
   const [mode, setMode] = useState<"channel" | "video">("channel");
+  const [order, setOrder] = useState<"relevance" | "date" | "viewCount">("relevance");
+  const [hideKnown, setHideKnown] = useState(true);
+  // Wo die letzte Suche aufgehört hat – für "Weitersuchen"
+  const [cursor, setCursor] = useState<{ key: string; token: string | null; pagesDone: number } | null>(null);
   const [searchSubs, setSearchSubs] = useState<[number, number | null]>(SEARCH_DEFAULT);
   const [saveFolder, setSaveFolder] = useState(""); // "" = kein Ordner, "__new" = neuer Ordner, sonst ID
   const [newFolderName, setNewFolderName] = useState("");
@@ -179,7 +184,14 @@ export default function Home() {
     return () => clearTimeout(t);
   }, [loadRows]);
 
-  async function runSearch(dryRun: boolean, channelIds?: string[]) {
+  // Gleiche Suche = gleicher Begriff + gleiche Einstellungen. Nur dann kann man weitersuchen.
+  const searchKey = JSON.stringify([query.trim(), region, mode, order, strict, searchSubs]);
+  const knownCount = result?.hits.filter((h) => h.known).length ?? 0;
+  const visibleHits = result ? (hideKnown ? result.hits.filter((h) => !h.known) : result.hits) : [];
+  const canContinue = !!cursor && cursor.key === searchKey && !!cursor.token;
+  const exhausted = !!cursor && cursor.key === searchKey && !cursor.token;
+
+  async function runSearch(dryRun: boolean, channelIds?: string[], continueSearch = false) {
     setBusy(true);
     setSearchError("");
     try {
@@ -194,6 +206,8 @@ export default function Home() {
           language: "de",
           strictCountry: strict,
           mode,
+          order,
+          pageToken: continueSearch && cursor ? cursor.token : undefined,
           minSubs: searchSubs[0],
           maxSubs: searchSubs[1], // null = unbegrenzt
           dryRun,
@@ -204,6 +218,13 @@ export default function Home() {
       });
       setResult(res);
       setLastWasPreview(dryRun);
+      if (!channelIds) {
+        setCursor({
+          key: searchKey,
+          token: res.nextPageToken ?? null,
+          pagesDone: (continueSearch && cursor ? cursor.pagesDone : 0) + pages,
+        });
+      }
       if (!dryRun) {
         if (res.saved?.folderId) {
           await loadFolders();
@@ -327,8 +348,16 @@ export default function Home() {
               <label>
                 Suchart
                 <select value={mode} onChange={(e) => setMode(e.target.value as "channel" | "video")}>
-                  <option value="channel">Kanäle (Name, Beschreibung)</option>
-                  <option value="video">Videos (findet mehr kleine Kanäle)</option>
+                  <option value="channel">Kanäle</option>
+                  <option value="video">Videos (mehr kleine Kanäle)</option>
+                </select>
+              </label>
+              <label>
+                Sortierung
+                <select value={order} onChange={(e) => setOrder(e.target.value as typeof order)}>
+                  <option value="relevance">Relevanz</option>
+                  <option value="date">Neueste zuerst</option>
+                  <option value="viewCount">Meiste Aufrufe</option>
                 </select>
               </label>
               <label>
@@ -367,6 +396,10 @@ export default function Home() {
                 <RangeSlider label="Abonnenten" value={searchSubs} onChange={setSearchSubs} />
               </div>
               <label className="check">
+                <input type="checkbox" checked={hideKnown} onChange={(e) => setHideKnown(e.target.checked)} />
+                Schon gespeicherte Kanäle ausblenden
+              </label>
+              <label className="check">
                 <input type="checkbox" checked={strict} onChange={(e) => setStrict(e.target.checked)} />
                 Nur Kanäle, die das Land ausdrücklich angeben
               </label>
@@ -402,23 +435,53 @@ export default function Home() {
                   )}
                   {result.saved?.folderId && <> Liegt jetzt im Ordner „{folderName(result.saved.folderId)}“.</>}
                   {lastWasPreview && <> (Vorschau – noch nichts gespeichert.)</>}
+                  {knownCount > 0 && (
+                    <>
+                      {" "}
+                      {knownCount} davon {knownCount === 1 ? "ist" : "sind"} schon in deiner Datenbank
+                      {hideKnown ? " und ausgeblendet" : ""}.
+                    </>
+                  )}
+                  {cursor && cursor.key === searchKey && <> Durchsucht: Seite 1–{cursor.pagesDone}.</>}
                 </p>
-                {lastWasPreview && result.hits.length > 0 && (
+                {(canContinue || exhausted) && (
+                  <div className="actions">
+                    {canContinue ? (
+                      <>
+                        <button disabled={busy} onClick={() => runSearch(true, undefined, true)}>
+                          Weitersuchen: Seite {cursor!.pagesDone + 1}–{cursor!.pagesDone + pages} (Vorschau)
+                        </button>
+                        <button
+                          disabled={busy || !niche || (saveFolder === "__new" && !newFolderName.trim())}
+                          onClick={() => runSearch(false, undefined, true)}
+                        >
+                          Weitersuchen & speichern
+                        </button>
+                      </>
+                    ) : (
+                      <span className="muted small">
+                        YouTube liefert für diese Suche keine weiteren Treffer. Probier einen anderen Begriff, die
+                        Suchart „Videos“ oder eine andere Sortierung.
+                      </span>
+                    )}
+                  </div>
+                )}
+                {lastWasPreview && visibleHits.length > 0 && (
                   <button
                     className="primary"
                     disabled={busy || !niche || (saveFolder === "__new" && !newFolderName.trim())}
                     onClick={() =>
                       runSearch(
                         false,
-                        result.hits.map((h) => h.id),
+                        visibleHits.map((h) => h.id),
                       )
                     }
                     title={niche ? "" : "Erst eine Nische auswählen"}
                   >
-                    Diese {result.hits.length} Treffer speichern
+                    Diese {visibleHits.length} Treffer speichern
                   </button>
                 )}
-                {result.hits.length > 0 && (
+                {visibleHits.length > 0 && (
                   <div className="tablewrap">
                     <table>
                       <thead>
@@ -430,13 +493,14 @@ export default function Home() {
                         </tr>
                       </thead>
                       <tbody>
-                        {result.hits.map((h) => (
-                          <tr key={h.id}>
+                        {visibleHits.map((h) => (
+                          <tr key={h.id} className={h.known ? "known" : ""}>
                             <td>
                               <a href={h.url} target="_blank" rel="noreferrer">
                                 {h.title}
                               </a>{" "}
                               <span className="muted">{h.handle}</span>
+                              {h.known && <span className="badge">schon gespeichert</span>}
                             </td>
                             <td className="num">{fmt.format(h.subscribers)}</td>
                             <td className="num">{fmt.format(h.videos)}</td>

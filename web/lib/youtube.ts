@@ -50,9 +50,26 @@ async function yt(path: string, params: Record<string, string>) {
 export type SearchMode = "channel" | "video";
 
 /** Schritt 1: Suche -> Channel-IDs (100 Einheiten pro Seite). */
-async function searchChannelIds(query: string, pages: number, region: string, language: string, mode: SearchMode) {
+/**
+ * Sortierung bei YouTube:
+ *  - "relevance": Standard, große Kanäle stehen oft oben
+ *  - "date":      neueste zuerst (bei Kanälen: zuletzt erstellt) – bringt viele kleine nach oben
+ *  - "viewCount": meiste Aufrufe zuerst
+ */
+export type SearchOrder = "relevance" | "date" | "viewCount";
+
+async function searchChannelIds(
+  query: string,
+  pages: number,
+  region: string,
+  language: string,
+  mode: SearchMode,
+  order: SearchOrder,
+  startToken?: string,
+) {
   const ids: string[] = [];
-  let token: string | undefined;
+  // Mit startToken macht die Suche dort weiter, wo die letzte aufgehört hat ("Weitersuchen")
+  let token: string | undefined = startToken;
   for (let i = 0; i < pages; i++) {
     const params: Record<string, string> = {
       part: "snippet",
@@ -61,6 +78,7 @@ async function searchChannelIds(query: string, pages: number, region: string, la
       maxResults: "50",
       regionCode: region,
       relevanceLanguage: language,
+      order,
     };
     if (token) params.pageToken = token;
     const data = await yt("search", params);
@@ -68,7 +86,7 @@ async function searchChannelIds(query: string, pages: number, region: string, la
     token = data.nextPageToken;
     if (!token) break;
   }
-  return [...new Set(ids)];
+  return { ids: [...new Set(ids)], nextPageToken: token ?? null };
 }
 
 /** Schritt 2: Details + Statistiken, 50 Kanäle pro Anfrage (1 Einheit). */
@@ -126,10 +144,20 @@ export type SearchOptions = {
   strictCountry: boolean;
   range: SubRange;
   mode: SearchMode;
+  order: SearchOrder;
+  pageToken?: string;
 };
 
 export async function findChannels(o: SearchOptions) {
-  const ids = await searchChannelIds(o.query, o.pages, o.region, o.language, o.mode);
+  const { ids, nextPageToken } = await searchChannelIds(
+    o.query,
+    o.pages,
+    o.region,
+    o.language,
+    o.mode,
+    o.order,
+    o.pageToken,
+  );
   const details = await channelDetails(ids);
   const channels: Channel[] = [];
   const rejected: Rejected[] = [];
@@ -138,7 +166,7 @@ export async function findChannels(o: SearchOptions) {
     if (reason) rejected.push({ ...toHit(c), reason });
     else channels.push(c);
   }
-  return { found: ids.length, channels, rejected };
+  return { found: ids.length, channels, rejected, nextPageToken };
 }
 
 /** Für "Vorschau speichern": nur die Details der schon gefundenen Kanäle neu laden (billig). */

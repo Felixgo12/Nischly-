@@ -2,7 +2,20 @@ import { NextResponse } from "next/server";
 import { guard } from "@/lib/auth";
 import { channelsByIds, findChannels, subRange, toHit, type Channel } from "@/lib/youtube";
 import { saveChannels } from "@/lib/save";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { UUID, addToFolder, createFolder } from "@/lib/folders";
+
+/** IDs der Kanäle, die schon in der Datenbank liegen. */
+async function knownChannelIds(ids: string[]) {
+  if (!ids.length) return new Set<string>();
+  const { data, error } = await supabaseAdmin()
+    .from("accounts")
+    .select("platform_id")
+    .eq("platform", "youtube")
+    .in("platform_id", ids);
+  if (error) throw new Error(`Supabase-Fehler: ${error.message}`);
+  return new Set((data ?? []).map((a) => a.platform_id as string));
+}
 
 export const maxDuration = 60; // Sekunden – genug für 5 Suchseiten + Speichern
 
@@ -20,6 +33,9 @@ export async function POST(req: Request) {
   const dryRun = Boolean(body.dryRun);
   const range = subRange(body.minSubs, body.maxSubs); // Abo-Bereich vom Schieberegler
   const mode = body.mode === "video" ? "video" : "channel";
+  const order = body.order === "date" || body.order === "viewCount" ? body.order : "relevance";
+  const pageToken =
+    typeof body.pageToken === "string" && /^[\w-]{1,200}$/.test(body.pageToken) ? body.pageToken : undefined;
   const channelIds: string[] = Array.isArray(body.channelIds) ? body.channelIds.map(String) : [];
   // Ordner: entweder eine vorhandene ID oder ein Name für einen neuen Ordner (beides optional)
   const folderId = UUID.test(String(body.folderId ?? "")) ? String(body.folderId) : "";
@@ -56,7 +72,7 @@ export async function POST(req: Request) {
 
     // Variante B: neu suchen (und speichern, außer bei Vorschau)
     if (!query) return NextResponse.json({ error: "Bitte einen Suchbegriff eingeben." }, { status: 400 });
-    const { found, channels, rejected } = await findChannels({
+    const { found, channels, rejected, nextPageToken } = await findChannels({
       query,
       pages,
       region,
@@ -64,11 +80,25 @@ export async function POST(req: Request) {
       strictCountry,
       range,
       mode,
+      order,
+      pageToken,
     });
-    const hits = channels.map(toHit).sort((a, b) => b.subscribers - a.subscribers);
+    // Welche Treffer liegen schon in der Datenbank? (vor dem Speichern prüfen)
+    const knownIds = await knownChannelIds(channels.map((c) => c.id));
+    const hits = channels
+      .map((c) => ({ ...toHit(c), known: knownIds.has(c.id) }))
+      .sort((a, b) => Number(a.known) - Number(b.known) || b.subscribers - a.subscribers);
     const saved = dryRun ? null : await store(channels);
     rejected.sort((a, b) => b.subscribers - a.subscribers);
-    return NextResponse.json({ found, hits, rejected, saved, range, quota: pages * 100 + Math.ceil(found / 50) });
+    return NextResponse.json({
+      found,
+      hits,
+      rejected,
+      saved,
+      range,
+      nextPageToken,
+      quota: pages * 100 + Math.ceil(found / 50),
+    });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }
