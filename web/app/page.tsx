@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import RangeSlider from "@/components/RangeSlider";
-import { STATUSES, type CreatorRow, type Folder, type Hit, type Niche } from "@/lib/types";
+import { STATUSES, type CreatorRow, type Folder, type Hit, type Niche, type Rejected } from "@/lib/types";
 
 const fmt = new Intl.NumberFormat("de-DE");
 // Voreinstellung für neue Suchen (Mikro-Influencer). Am Regler frei änderbar.
@@ -12,6 +12,7 @@ const SEARCH_DEFAULT: [number, number | null] = [1_000, 10_000];
 type SearchResult = {
   found: number;
   hits: Hit[];
+  rejected?: Rejected[];
   saved: { created: number; updated: number; folderId: string | null } | null;
   quota: number;
   range?: { min: number; max: number | null };
@@ -36,6 +37,7 @@ export default function Home() {
   const [pages, setPages] = useState(1);
   const [region, setRegion] = useState("DE");
   const [strict, setStrict] = useState(false);
+  const [mode, setMode] = useState<"channel" | "video">("channel");
   const [searchSubs, setSearchSubs] = useState<[number, number | null]>(SEARCH_DEFAULT);
   const [saveFolder, setSaveFolder] = useState(""); // "" = kein Ordner, "__new" = neuer Ordner, sonst ID
   const [newFolderName, setNewFolderName] = useState("");
@@ -191,6 +193,7 @@ export default function Home() {
           region,
           language: "de",
           strictCountry: strict,
+          mode,
           minSubs: searchSubs[0],
           maxSubs: searchSubs[1], // null = unbegrenzt
           dryRun,
@@ -322,6 +325,13 @@ export default function Home() {
                 </select>
               </label>
               <label>
+                Suchart
+                <select value={mode} onChange={(e) => setMode(e.target.value as "channel" | "video")}>
+                  <option value="channel">Kanäle (Name, Beschreibung)</option>
+                  <option value="video">Videos (findet mehr kleine Kanäle)</option>
+                </select>
+              </label>
+              <label>
                 Suchseiten (je 50 Treffer)
                 <select value={pages} onChange={(e) => setPages(Number(e.target.value))}>
                   {[1, 2, 3, 4, 5].map((n) => (
@@ -436,6 +446,40 @@ export default function Home() {
                       </tbody>
                     </table>
                   </div>
+                )}
+                {result.rejected && result.rejected.length > 0 && (
+                  <details className="rejected">
+                    <summary>
+                      {result.rejected.length} gefunden, aber aussortiert – warum? (zum Aufklappen klicken)
+                    </summary>
+                    <div className="tablewrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Kanal</th>
+                            <th className="num">Abos</th>
+                            <th>Land</th>
+                            <th>Grund</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {result.rejected.map((h) => (
+                            <tr key={h.id}>
+                              <td>
+                                <a href={h.url} target="_blank" rel="noreferrer">
+                                  {h.title}
+                                </a>{" "}
+                                <span className="muted">{h.handle}</span>
+                              </td>
+                              <td className="num">{fmt.format(h.subscribers)}</td>
+                              <td>{h.country ?? "–"}</td>
+                              <td className="muted">{h.reason}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </details>
                 )}
               </div>
             )}

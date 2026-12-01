@@ -19,6 +19,7 @@ export async function POST(req: Request) {
   const strictCountry = Boolean(body.strictCountry);
   const dryRun = Boolean(body.dryRun);
   const range = subRange(body.minSubs, body.maxSubs); // Abo-Bereich vom Schieberegler
+  const mode = body.mode === "video" ? "video" : "channel";
   const channelIds: string[] = Array.isArray(body.channelIds) ? body.channelIds.map(String) : [];
   // Ordner: entweder eine vorhandene ID oder ein Name für einen neuen Ordner (beides optional)
   const folderId = UUID.test(String(body.folderId ?? "")) ? String(body.folderId) : "";
@@ -44,15 +45,30 @@ export async function POST(req: Request) {
       const channels = await channelsByIds(channelIds, range);
       const saved = await store(channels);
       const hits = channels.map(toHit).sort((a, b) => b.subscribers - a.subscribers);
-      return NextResponse.json({ found: channelIds.length, hits, saved, range, quota: Math.ceil(channelIds.length / 50) });
+      return NextResponse.json({
+        found: channelIds.length,
+        hits,
+        saved,
+        range,
+        quota: Math.ceil(channelIds.length / 50),
+      });
     }
 
     // Variante B: neu suchen (und speichern, außer bei Vorschau)
     if (!query) return NextResponse.json({ error: "Bitte einen Suchbegriff eingeben." }, { status: 400 });
-    const { found, channels } = await findChannels({ query, pages, region, language, strictCountry, range });
+    const { found, channels, rejected } = await findChannels({
+      query,
+      pages,
+      region,
+      language,
+      strictCountry,
+      range,
+      mode,
+    });
     const hits = channels.map(toHit).sort((a, b) => b.subscribers - a.subscribers);
     const saved = dryRun ? null : await store(channels);
-    return NextResponse.json({ found, hits, saved, range, quota: pages * 100 + Math.ceil(found / 50) });
+    rejected.sort((a, b) => b.subscribers - a.subscribers);
+    return NextResponse.json({ found, hits, rejected, saved, range, quota: pages * 100 + Math.ceil(found / 50) });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }

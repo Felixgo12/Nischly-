@@ -38,6 +38,9 @@ export type Hit = {
   url: string;
 };
 
+/** Kanal, den die Suche gefunden, aber aussortiert hat – mit Grund. */
+export type Rejected = Hit & { reason: string };
+
 export type Filters = {
   niche?: string;
   folder?: string; // Ordner-ID

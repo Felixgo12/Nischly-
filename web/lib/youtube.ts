@@ -1,6 +1,6 @@
 import "server-only";
 import { env } from "@/lib/env";
-import type { Hit } from "@/lib/types";
+import type { Hit, Rejected } from "@/lib/types";
 
 /*
  * Gleiche Logik wie scripts/youtube_finder.py, nur in TypeScript.
@@ -41,14 +41,22 @@ async function yt(path: string, params: Record<string, string>) {
   return data;
 }
 
+/**
+ * Suchart:
+ *  - "channel": sucht Kanäle direkt (Name, Beschreibung, Stichwörter des Kanals).
+ *  - "video":   sucht passende Videos und sammelt deren Kanäle ein. Findet oft mehr
+ *               kleine Kanäle, weil gute Videos auch von kleinen Kanälen weit oben landen.
+ */
+export type SearchMode = "channel" | "video";
+
 /** Schritt 1: Suche -> Channel-IDs (100 Einheiten pro Seite). */
-async function searchChannelIds(query: string, pages: number, region: string, language: string) {
+async function searchChannelIds(query: string, pages: number, region: string, language: string, mode: SearchMode) {
   const ids: string[] = [];
   let token: string | undefined;
   for (let i = 0; i < pages; i++) {
     const params: Record<string, string> = {
       part: "snippet",
-      type: "channel",
+      type: mode,
       q: query,
       maxResults: "50",
       regionCode: region,
@@ -88,17 +96,26 @@ export function subRange(min: unknown, max: unknown): SubRange {
   return { min: lo, max: hi };
 }
 
-function inRange(ch: Channel, r: SubRange) {
-  if (ch.statistics.hiddenSubscriberCount) return false;
+const fmt = new Intl.NumberFormat("de-DE");
+
+/** Grund, warum ein Kanal nicht in den Abo-Bereich passt – oder null, wenn er passt. */
+function rangeProblem(ch: Channel, r: SubRange): string | null {
+  if (ch.statistics.hiddenSubscriberCount) return "Abozahl versteckt";
   const subs = Number(ch.statistics.subscriberCount ?? 0);
-  return subs >= r.min && (r.max === null || subs <= r.max);
+  if (subs < r.min) return `zu wenige Abos (${fmt.format(subs)})`;
+  if (r.max !== null && subs > r.max) return `zu viele Abos (${fmt.format(subs)})`;
+  return null;
+}
+
+function inRange(ch: Channel, r: SubRange) {
+  return rangeProblem(ch, r) === null;
 }
 
 /** Ohne Länder-Angabe: bleibt drin, außer "strict" ist an. */
-function countryOk(ch: Channel, country: string, strict: boolean) {
+function countryProblem(ch: Channel, country: string, strict: boolean): string | null {
   const c = ch.snippet.country;
-  if (!c) return !strict;
-  return c.toUpperCase() === country.toUpperCase();
+  if (!c) return strict ? "kein Land angegeben" : null;
+  return c.toUpperCase() === country.toUpperCase() ? null : `Land: ${c.toUpperCase()}`;
 }
 
 export type SearchOptions = {
@@ -108,13 +125,20 @@ export type SearchOptions = {
   language: string;
   strictCountry: boolean;
   range: SubRange;
+  mode: SearchMode;
 };
 
 export async function findChannels(o: SearchOptions) {
-  const ids = await searchChannelIds(o.query, o.pages, o.region, o.language);
+  const ids = await searchChannelIds(o.query, o.pages, o.region, o.language, o.mode);
   const details = await channelDetails(ids);
-  const hits = details.filter((c) => inRange(c, o.range) && countryOk(c, o.region, o.strictCountry));
-  return { found: ids.length, channels: hits };
+  const channels: Channel[] = [];
+  const rejected: Rejected[] = [];
+  for (const c of details) {
+    const reason = rangeProblem(c, o.range) ?? countryProblem(c, o.region, o.strictCountry);
+    if (reason) rejected.push({ ...toHit(c), reason });
+    else channels.push(c);
+  }
+  return { found: ids.length, channels, rejected };
 }
 
 /** Für "Vorschau speichern": nur die Details der schon gefundenen Kanäle neu laden (billig). */
