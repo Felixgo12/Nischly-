@@ -18,7 +18,7 @@ function todayBerlin() {
  * aber gebündelt (5 Anfragen statt 4 pro Kanal), damit es schnell geht.
  */
 export async function saveChannels(channels: Channel[], nicheSlug: string) {
-  if (channels.length === 0) return { created: 0, updated: 0 };
+  if (channels.length === 0) return { created: 0, updated: 0, creatorIds: [] as string[] };
   const sb = supabaseAdmin();
   const now = new Date().toISOString();
 
@@ -103,5 +103,9 @@ export async function saveChannels(channels: Channel[], nicheSlug: string) {
     "stats",
   );
 
-  return { created: newCreators.length, updated: channels.length - newCreators.length };
+  return {
+    created: newCreators.length,
+    updated: channels.length - newCreators.length,
+    creatorIds: links.map((l) => l.creator_id),
+  };
 }
