@@ -36,6 +36,7 @@ export type Hit = {
   views: number;
   videos: number;
   url: string;
+  known?: boolean; // schon in der Datenbank
 };
 
 /** Kanal, den die Suche gefunden, aber aussortiert hat – mit Grund. */

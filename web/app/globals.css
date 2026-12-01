@@ -15,14 +15,18 @@ body { margin: 0; }
 h1 { font-size: 1.4rem; margin: 0; }
 h2 { font-size: 1.1rem; margin: 0 0 1rem; }
 a { color: var(--accent); }
-.page { max-width: 1200px; margin: 0 auto; padding: 1.5rem; display: grid; gap: 1.5rem; }
+.page { max-width: 1200px; margin: 0 auto; padding: 1.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 .center { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
 .top, .row-between { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .row-between h2 { margin: 0; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem; }
 .login { width: 100%; max-width: 360px; display: grid; gap: 0.9rem; }
-.grid { display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); margin: 1rem 0; }
+.grid { display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr)); margin: 1rem 0; }
 .grid .wide { grid-column: 1 / -1; }
+/* Felder dürfen nie breiter als ihre Spalte werden (sonst überlappen sie die Nachbarn) */
+.grid > * { min-width: 0; }
+.grid input:not([type="checkbox"]):not([type="range"]), .grid select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.grid .span2 { grid-column: span 2; }
 label { display: grid; gap: 0.3rem; font-size: 0.85rem; color: var(--muted); }
 label.check { display: flex; align-items: center; gap: 0.5rem; grid-column: span 2; }
 input, select, button, .button {
@@ -48,8 +52,8 @@ td select { padding: 0.25rem 0.4rem; font-size: 0.85rem; }
 
 /* ---------- Ordner ---------- */
 .layout { display: grid; grid-template-columns: 230px 1fr; gap: 1.5rem; align-items: start; }
-.maincol { display: grid; gap: 1.5rem; min-width: 0; }
-@media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
+.maincol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; min-width: 0; }
+@media (max-width: 800px) { .layout { grid-template-columns: minmax(0, 1fr); } .folders { position: static; } }
 .folders { position: sticky; top: 1rem; }
 .folders ul { list-style: none; margin: 0 0 0.8rem; padding: 0; display: grid; gap: 0.2rem; }
 .folder { width: 100%; display: flex; justify-content: space-between; gap: 0.5rem; border: none; background: none; text-align: left; }
@@ -94,3 +98,8 @@ tr.sel td { background: #f5f6ff; }
 .rejected { width: 100%; }
 .rejected summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; padding: 0.3rem 0; }
 .rejected td { color: var(--muted); }
+.badge { display: inline-block; margin-left: 0.4rem; padding: 0.05rem 0.45rem; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); font-size: 0.75rem; }
+tr.known td { color: var(--muted); }
+
+/* Schmale Bildschirme (Handy): alles untereinander – muss am Ende stehen */
+@media (max-width: 520px) { .grid .span2, label.check { grid-column: 1 / -1; } .page { padding: 1rem; } }
