@@ -8,6 +8,10 @@ Eine kleine Web-App (Next.js), damit du ohne Terminal arbeiten kannst:
   mit einem Klick speichern, ohne neu zu suchen (kostet kaum Quota).
 - **Creator-Tabelle** – Filter nach Nische, Status, Land, Abonnenten, Name.
   Den Status kannst du direkt in der Tabelle ändern.
+- **Ordner** – links in der Seitenleiste. Beim Speichern einer Suche einen Ordner wählen
+  oder neu anlegen („Tech-YouTuber“ …). Creator in der Tabelle anhaken und in einen Ordner
+  legen oder herausnehmen. Ein Creator kann in mehreren Ordnern liegen; einen Ordner löschen
+  entfernt nur den Ordner, nicht die Creator.
 - **Export** – Excel (.xlsx) oder CSV (öffnet sauber in deutschem Excel),
   immer mit den gerade gesetzten Filtern.
 

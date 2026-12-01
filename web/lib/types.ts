@@ -22,7 +22,10 @@ export type CreatorRow = {
   created_at: string;
   niche_slugs: string[];
   niche_names: string;
+  folder_ids: string[];
 };
+
+export type Folder = { id: string; name: string; created_at: string; count: number };
 
 export type Hit = {
   id: string;
@@ -37,6 +40,7 @@ export type Hit = {
 
 export type Filters = {
   niche?: string;
+  folder?: string; // Ordner-ID
   status?: string;
   country?: string; // "DE", "AT", … oder "none" für "ohne Angabe"
   minSubs?: number;

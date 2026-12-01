@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { guard } from "@/lib/auth";
-import { channelsByIds, findChannels, toHit } from "@/lib/youtube";
+import { channelsByIds, findChannels, toHit, type Channel } from "@/lib/youtube";
 import { saveChannels } from "@/lib/save";
+import { UUID, addToFolder, createFolder } from "@/lib/folders";
 
 export const maxDuration = 60; // Sekunden – genug für 5 Suchseiten + Speichern
 
@@ -18,31 +19,38 @@ export async function POST(req: Request) {
   const strictCountry = Boolean(body.strictCountry);
   const dryRun = Boolean(body.dryRun);
   const channelIds: string[] = Array.isArray(body.channelIds) ? body.channelIds.map(String) : [];
+  // Ordner: entweder eine vorhandene ID oder ein Name für einen neuen Ordner (beides optional)
+  const folderId = UUID.test(String(body.folderId ?? "")) ? String(body.folderId) : "";
+  const newFolder = String(body.newFolder ?? "").trim();
 
-  // Variante A: Treffer aus der Vorschau speichern, ohne neu zu suchen (kostet kaum Quota)
-  if (channelIds.length) {
-    if (!niche) return NextResponse.json({ error: "Bitte eine Nische auswählen." }, { status: 400 });
-    try {
-      const channels = await channelsByIds(channelIds);
-      const saved = await saveChannels(channels, niche);
-      const hits = channels.map(toHit).sort((a, b) => b.subscribers - a.subscribers);
-      return NextResponse.json({ found: channelIds.length, hits, saved, quota: Math.ceil(channelIds.length / 50) });
-    } catch (e) {
-      return NextResponse.json({ error: (e as Error).message }, { status: 500 });
-    }
+  /** Speichert Kanäle und legt sie (falls gewählt) in den Ordner. */
+  async function store(channels: Channel[]) {
+    const saved = await saveChannels(channels, niche);
+    let folder: { id: string; name: string } | null = null;
+    if (newFolder) folder = await createFolder(newFolder);
+    else if (folderId) folder = { id: folderId, name: "" };
+    if (folder) await addToFolder(folder.id, saved.creatorIds);
+    return { created: saved.created, updated: saved.updated, folderId: folder?.id ?? null };
   }
 
-  // Variante B: neu suchen (und speichern, außer bei Vorschau)
-
-  if (!query) return NextResponse.json({ error: "Bitte einen Suchbegriff eingeben." }, { status: 400 });
-  if (!niche && !dryRun) {
+  if (!niche && (!dryRun || channelIds.length)) {
     return NextResponse.json({ error: "Bitte eine Nische auswählen." }, { status: 400 });
   }
 
   try {
+    // Variante A: Treffer aus der Vorschau speichern, ohne neu zu suchen (kostet kaum Quota)
+    if (channelIds.length) {
+      const channels = await channelsByIds(channelIds);
+      const saved = await store(channels);
+      const hits = channels.map(toHit).sort((a, b) => b.subscribers - a.subscribers);
+      return NextResponse.json({ found: channelIds.length, hits, saved, quota: Math.ceil(channelIds.length / 50) });
+    }
+
+    // Variante B: neu suchen (und speichern, außer bei Vorschau)
+    if (!query) return NextResponse.json({ error: "Bitte einen Suchbegriff eingeben." }, { status: 400 });
     const { found, channels } = await findChannels({ query, pages, region, language, strictCountry });
     const hits = channels.map(toHit).sort((a, b) => b.subscribers - a.subscribers);
-    const saved = dryRun ? null : await saveChannels(channels, niche);
+    const saved = dryRun ? null : await store(channels);
     return NextResponse.json({ found, hits, saved, quota: pages * 100 + Math.ceil(found / 50) });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
