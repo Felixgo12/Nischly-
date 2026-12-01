@@ -4,12 +4,11 @@ import type { Hit } from "@/lib/types";
 
 /*
  * Gleiche Logik wie scripts/youtube_finder.py, nur in TypeScript.
+ * Den Abo-Bereich (im Skript fest 1.000–10.000) stellt man hier am Schieberegler ein.
  * Kosten (YouTube-Quota, 10.000 Einheiten/Tag gratis):
  *   1 Suchseite (50 Treffer) = 100 Einheiten, 50 Kanal-Details = 1 Einheit.
  */
 const YT_API = "https://www.googleapis.com/youtube/v3";
-export const MIN_SUBS = 1_000;
-export const MAX_SUBS = 10_000;
 
 type Channel = {
   id: string;
@@ -48,8 +47,12 @@ async function searchChannelIds(query: string, pages: number, region: string, la
   let token: string | undefined;
   for (let i = 0; i < pages; i++) {
     const params: Record<string, string> = {
-      part: "snippet", type: "channel", q: query, maxResults: "50",
-      regionCode: region, relevanceLanguage: language,
+      part: "snippet",
+      type: "channel",
+      q: query,
+      maxResults: "50",
+      regionCode: region,
+      relevanceLanguage: language,
     };
     if (token) params.pageToken = token;
     const data = await yt("search", params);
@@ -70,10 +73,25 @@ async function channelDetails(ids: string[]): Promise<Channel[]> {
   return out;
 }
 
-function inRange(ch: Channel) {
+/** Abo-Bereich vom Schieberegler. max = null heißt "unbegrenzt". */
+export type SubRange = { min: number; max: number | null };
+
+export function subRange(min: unknown, max: unknown): SubRange {
+  const num = (v: unknown) => {
+    if (v === "" || v === null || v === undefined) return null;
+    const n = Math.round(Number(v));
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
+  const lo = num(min) ?? 0;
+  const hi = num(max);
+  if (hi !== null && hi < lo) return { min: hi, max: lo };
+  return { min: lo, max: hi };
+}
+
+function inRange(ch: Channel, r: SubRange) {
   if (ch.statistics.hiddenSubscriberCount) return false;
   const subs = Number(ch.statistics.subscriberCount ?? 0);
-  return subs >= MIN_SUBS && subs <= MAX_SUBS;
+  return subs >= r.min && (r.max === null || subs <= r.max);
 }
 
 /** Ohne Länder-Angabe: bleibt drin, außer "strict" ist an. */
@@ -89,19 +107,20 @@ export type SearchOptions = {
   region: string;
   language: string;
   strictCountry: boolean;
+  range: SubRange;
 };
 
 export async function findChannels(o: SearchOptions) {
   const ids = await searchChannelIds(o.query, o.pages, o.region, o.language);
   const details = await channelDetails(ids);
-  const hits = details.filter((c) => inRange(c) && countryOk(c, o.region, o.strictCountry));
+  const hits = details.filter((c) => inRange(c, o.range) && countryOk(c, o.region, o.strictCountry));
   return { found: ids.length, channels: hits };
 }
 
 /** Für "Vorschau speichern": nur die Details der schon gefundenen Kanäle neu laden (billig). */
-export async function channelsByIds(ids: string[]) {
+export async function channelsByIds(ids: string[], range: SubRange) {
   const clean = [...new Set(ids.filter((id) => /^UC[\w-]{22}$/.test(id)))].slice(0, 250);
-  return (await channelDetails(clean)).filter(inRange);
+  return (await channelDetails(clean)).filter((c) => inRange(c, range));
 }
 
 export function toHit(ch: Channel): Hit {
