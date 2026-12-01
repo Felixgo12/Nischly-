@@ -6,6 +6,9 @@ Eine kleine Web-App (Next.js), damit du ohne Terminal arbeiten kannst:
 - **YouTube-Suche** – Suchbegriff + Nische + Land, dann „Vorschau“ (speichert nichts)
   oder „Suchen & speichern“. Aus einer Vorschau kannst du die Treffer danach
   mit einem Klick speichern, ohne neu zu suchen (kostet kaum Quota).
+- **Abo-Schieberegler** – bei der Suche und in der Tabelle: Bereich frei von 1 bis „unbegrenzt“
+  (logarithmisch, damit kleine und große Zahlen gleich fein gehen), dazu Zahlenfelder für genaue Werte.
+  Neue Suchen starten mit 1.000–10.000.
 - **Creator-Tabelle** – Filter nach Nische, Status, Land, Abonnenten, Name.
   Den Status kannst du direkt in der Tabelle ändern.
 - **Ordner** – links in der Seitenleiste. Beim Speichern einer Suche einen Ordner wählen

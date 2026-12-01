@@ -2,15 +2,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import RangeSlider from "@/components/RangeSlider";
 import { STATUSES, type CreatorRow, type Folder, type Hit, type Niche } from "@/lib/types";
 
 const fmt = new Intl.NumberFormat("de-DE");
+// Voreinstellung für neue Suchen (Mikro-Influencer). Am Regler frei änderbar.
+const SEARCH_DEFAULT: [number, number | null] = [1_000, 10_000];
 
 type SearchResult = {
   found: number;
   hits: Hit[];
   saved: { created: number; updated: number; folderId: string | null } | null;
   quota: number;
+  range?: { min: number; max: number | null };
 };
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
@@ -32,6 +36,7 @@ export default function Home() {
   const [pages, setPages] = useState(1);
   const [region, setRegion] = useState("DE");
   const [strict, setStrict] = useState(false);
+  const [searchSubs, setSearchSubs] = useState<[number, number | null]>(SEARCH_DEFAULT);
   const [saveFolder, setSaveFolder] = useState(""); // "" = kein Ordner, "__new" = neuer Ordner, sonst ID
   const [newFolderName, setNewFolderName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -186,6 +191,8 @@ export default function Home() {
           region,
           language: "de",
           strictCountry: strict,
+          minSubs: searchSubs[0],
+          maxSubs: searchSubs[1], // null = unbegrenzt
           dryRun,
           channelIds,
           folderId: saveFolder !== "__new" ? saveFolder : "",
@@ -346,6 +353,9 @@ export default function Home() {
                   />
                 </label>
               )}
+              <div className="wide">
+                <RangeSlider label="Abonnenten" value={searchSubs} onChange={setSearchSubs} />
+              </div>
               <label className="check">
                 <input type="checkbox" checked={strict} onChange={(e) => setStrict(e.target.checked)} />
                 Nur Kanäle, die das Land ausdrücklich angeben
@@ -370,8 +380,11 @@ export default function Home() {
             {result && (
               <div className="result">
                 <p>
-                  <strong>{result.found}</strong> Kanäle gefunden, <strong>{result.hits.length}</strong> davon mit
-                  1.000–10.000 Abos.{" "}
+                  <strong>{result.found}</strong> Kanäle gefunden, <strong>{result.hits.length}</strong> davon mit{" "}
+                  {result.range
+                    ? `${fmt.format(result.range.min)}–${result.range.max == null ? "unbegrenzt" : fmt.format(result.range.max)}`
+                    : ""}{" "}
+                  Abos.{" "}
                   {result.saved && (
                     <>
                       Gespeichert: {result.saved.created} neu, {result.saved.updated} aktualisiert.
@@ -488,14 +501,20 @@ export default function Home() {
                   <option value="none">ohne Angabe</option>
                 </select>
               </label>
-              <label>
-                Abos ab
-                <input type="number" min={0} step={500} {...f("minSubs")} placeholder="1000" />
-              </label>
-              <label>
-                Abos bis
-                <input type="number" min={0} step={500} {...f("maxSubs")} placeholder="10000" />
-              </label>
+              <div className="span2">
+                <RangeSlider
+                  label="Abonnenten"
+                  value={[Number(filters.minSubs) || 1, filters.maxSubs ? Number(filters.maxSubs) : null]}
+                  onChange={([lo, hi]) =>
+                    // 1 bzw. "unbegrenzt" = kein Filter
+                    setFilters((old) => ({
+                      ...old,
+                      minSubs: lo > 1 ? String(lo) : "",
+                      maxSubs: hi == null ? "" : String(hi),
+                    }))
+                  }
+                />
+              </div>
             </div>
             {tableError && <p className="error">{tableError}</p>}
             {selected.size > 0 && (

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { guard } from "@/lib/auth";
-import { channelsByIds, findChannels, toHit, type Channel } from "@/lib/youtube";
+import { channelsByIds, findChannels, subRange, toHit, type Channel } from "@/lib/youtube";
 import { saveChannels } from "@/lib/save";
 import { UUID, addToFolder, createFolder } from "@/lib/folders";
 
@@ -18,6 +18,7 @@ export async function POST(req: Request) {
   const language = /^[a-z]{2}$/.test(body.language) ? body.language : "de";
   const strictCountry = Boolean(body.strictCountry);
   const dryRun = Boolean(body.dryRun);
+  const range = subRange(body.minSubs, body.maxSubs); // Abo-Bereich vom Schieberegler
   const channelIds: string[] = Array.isArray(body.channelIds) ? body.channelIds.map(String) : [];
   // Ordner: entweder eine vorhandene ID oder ein Name für einen neuen Ordner (beides optional)
   const folderId = UUID.test(String(body.folderId ?? "")) ? String(body.folderId) : "";
@@ -40,18 +41,18 @@ export async function POST(req: Request) {
   try {
     // Variante A: Treffer aus der Vorschau speichern, ohne neu zu suchen (kostet kaum Quota)
     if (channelIds.length) {
-      const channels = await channelsByIds(channelIds);
+      const channels = await channelsByIds(channelIds, range);
       const saved = await store(channels);
       const hits = channels.map(toHit).sort((a, b) => b.subscribers - a.subscribers);
-      return NextResponse.json({ found: channelIds.length, hits, saved, quota: Math.ceil(channelIds.length / 50) });
+      return NextResponse.json({ found: channelIds.length, hits, saved, range, quota: Math.ceil(channelIds.length / 50) });
     }
 
     // Variante B: neu suchen (und speichern, außer bei Vorschau)
     if (!query) return NextResponse.json({ error: "Bitte einen Suchbegriff eingeben." }, { status: 400 });
-    const { found, channels } = await findChannels({ query, pages, region, language, strictCountry });
+    const { found, channels } = await findChannels({ query, pages, region, language, strictCountry, range });
     const hits = channels.map(toHit).sort((a, b) => b.subscribers - a.subscribers);
     const saved = dryRun ? null : await store(channels);
-    return NextResponse.json({ found, hits, saved, quota: pages * 100 + Math.ceil(found / 50) });
+    return NextResponse.json({ found, hits, saved, range, quota: pages * 100 + Math.ceil(found / 50) });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }
