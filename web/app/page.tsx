@@ -598,28 +598,6 @@ export default function Home() {
                   ))}
                 </select>
               </label>
-              <label>
-                In Ordner speichern
-                <select value={saveFolder} onChange={(e) => setSaveFolder(e.target.value)}>
-                  <option value="">– kein Ordner –</option>
-                  {folders.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.name}
-                    </option>
-                  ))}
-                  <option value="__new">+ Neuer Ordner …</option>
-                </select>
-              </label>
-              {saveFolder === "__new" && (
-                <label>
-                  Name des neuen Ordners
-                  <input
-                    value={newFolderName}
-                    onChange={(e) => setNewFolderName(e.target.value)}
-                    placeholder="z.B. Tech-YouTuber"
-                  />
-                </label>
-              )}
               <div className="wide">
                 <RangeSlider label="Abonnenten" value={searchSubs} onChange={setSearchSubs} />
               </div>
@@ -670,31 +648,53 @@ export default function Home() {
                     </>
                   )}
                 </p>
+                {allUnsaved.length > 0 && (
+                  <div className="savebar">
+                    <button disabled={busy} onClick={() => pickAll(allUnsaved)}>
+                      {allPicked(allUnsaved)
+                        ? "Alle abhaken"
+                        : batches.length > 1
+                          ? `Alle anhaken (${pageLabel(1, batches[batches.length - 1].to)})`
+                          : "Alle anhaken"}
+                    </button>
+                    <label>
+                      In Ordner
+                      <select value={saveFolder} onChange={(e) => setSaveFolder(e.target.value)}>
+                        <option value="">– kein Ordner –</option>
+                        {folders.map((x) => (
+                          <option key={x.id} value={x.id}>
+                            📁 {x.name}
+                          </option>
+                        ))}
+                        <option value="__new">+ Neuer Ordner …</option>
+                      </select>
+                    </label>
+                    {saveFolder === "__new" && (
+                      <label>
+                        Name des neuen Ordners
+                        <input
+                          value={newFolderName}
+                          onChange={(e) => setNewFolderName(e.target.value)}
+                          placeholder="z.B. Tech-YouTuber"
+                          autoFocus
+                        />
+                      </label>
+                    )}
+                    <button
+                      className="primary"
+                      disabled={saveBlocked || pickedHits.length === 0}
+                      onClick={() => saveHits(pickedHits)}
+                      title={niche ? "" : "Erst eine Nische auswählen"}
+                    >
+                      {pickedHits.length === 0 ? "Angehakte speichern" : `${pickedHits.length} angehakte speichern`}
+                    </button>
+                    {!niche && <span className="muted small">Zum Speichern oben erst eine Nische auswählen.</span>}
+                    {niche && saveFolder === "__new" && !newFolderName.trim() && (
+                      <span className="muted small">Bitte einen Namen für den neuen Ordner eingeben.</span>
+                    )}
+                  </div>
+                )}
                 <div className="actions">
-                  {allUnsaved.length > 0 && (
-                    <>
-                      <button disabled={busy} onClick={() => pickAll(allUnsaved)}>
-                        {allPicked(allUnsaved)
-                          ? "Alle abhaken"
-                          : batches.length > 1
-                            ? `Alle anhaken (${pageLabel(1, batches[batches.length - 1].to)})`
-                            : "Alle anhaken"}
-                      </button>
-                      <button
-                        className="primary"
-                        disabled={saveBlocked || pickedHits.length === 0}
-                        onClick={() => saveHits(pickedHits)}
-                        title={niche ? "" : "Erst eine Nische auswählen"}
-                      >
-                        {pickedHits.length === 0
-                          ? "Angehakte speichern"
-                          : `${pickedHits.length} angehakte speichern`}
-                      </button>
-                    </>
-                  )}
-                  {allUnsaved.length > 0 && !niche && (
-                    <span className="muted small">Zum Speichern oben erst eine Nische auswählen.</span>
-                  )}
                   {canContinue && (
                     <>
                       <button disabled={busy} onClick={() => runSearch(true)}>
