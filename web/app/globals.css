@@ -99,6 +99,9 @@ tr.sel td { background: #f5f6ff; }
 .batch > summary { cursor: pointer; padding: 0.3rem 0; }
 .batch .tablewrap { width: 100%; }
 
+.savebar { width: 100%; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.savebar label { display: grid; gap: 0.2rem; font-size: 0.85rem; }
+
 /* ---------- Aussortierte Treffer ---------- */
 .rejected { width: 100%; }
 .rejected summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; padding: 0.3rem 0; }
