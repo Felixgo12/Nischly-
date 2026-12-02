@@ -98,7 +98,6 @@ tr.sel td { background: #f5f6ff; }
 .batch { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.8rem 0.8rem; display: grid; gap: 0.6rem; justify-items: start; }
 .batch > summary { cursor: pointer; padding: 0.3rem 0; }
 .batch .tablewrap { width: 100%; }
-.small-btn { font-size: 0.85rem; padding: 0.3rem 0.7rem; }
 
 /* ---------- Aussortierte Treffer ---------- */
 .rejected { width: 100%; }
