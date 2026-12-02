@@ -249,6 +249,18 @@ export default function Home() {
   async function moveSelected(folderId: string, remove = false) {
     if (!folderId || selected.size === 0) return;
     try {
+      // „+ Neuer Ordner …“: erst nach dem Namen fragen und den Ordner anlegen
+      if (folderId === "__new") {
+        const name = window.prompt("Name für den neuen Ordner (z.B. Tech-YouTuber):")?.trim();
+        if (!name) return;
+        folderId = (
+          await api<{ id: string }>("/api/folders", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name }),
+          })
+        ).id;
+      }
       await api(`/api/folders/${folderId}/creators`, {
         method: remove ? "DELETE" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -416,8 +428,12 @@ export default function Home() {
   }
 
   /** Holt die Stats für die ausgewählten Creator – oder, wenn keiner angehakt ist, für alle in der Liste. */
-  async function loadStats() {
-    const target = rows.filter((r) => r.platform === "youtube" && (selected.size === 0 || selected.has(r.creator_id)));
+  async function loadStats(onlyMissing = false) {
+    const target = rows.filter(
+      (r) =>
+        r.platform === "youtube" &&
+        (onlyMissing ? !r.stats_fetched_at : selected.size === 0 || selected.has(r.creator_id)),
+    );
     if (!target.length) return;
     if (
       target.length > 100 &&
@@ -843,7 +859,7 @@ export default function Home() {
                 <button
                   className="primary"
                   disabled={statsBusy || loading || rows.length === 0}
-                  onClick={loadStats}
+                  onClick={() => loadStats()}
                   title="Holt Aufrufe, Engagement, Upload-Rhythmus usw. frisch von YouTube (≈ 2 Quota pro Creator)"
                 >
                   {statsBusy
@@ -923,6 +939,7 @@ export default function Home() {
                         {x.name}
                       </option>
                     ))}
+                  <option value="__new">+ Neuer Ordner …</option>
                 </select>
                 <button disabled={!moveTo} onClick={() => moveSelected(moveTo)}>
                   Hinzufügen
@@ -970,6 +987,19 @@ export default function Home() {
                   ))}
                 </ul>
               </details>
+            )}
+            {view === "stats" && !loading && !statsBusy && withStats < rows.length && (
+              <div className="bulk">
+                <span>
+                  {withStats === 0
+                    ? "Für diese Creator wurden noch keine Stats geladen."
+                    : `${rows.length - withStats} Creator haben noch keine Stats.`}{" "}
+                  Klick auf „Stats laden“ – das holt die Zahlen frisch von YouTube (≈ 2 Quota pro Creator).
+                </span>
+                <button className="primary" onClick={() => loadStats(true)}>
+                  📊 Stats laden
+                </button>
+              </div>
             )}
             {view === "stats" && (
               <details className="rejected">
