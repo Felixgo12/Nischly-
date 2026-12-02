@@ -15,6 +15,13 @@ Eine kleine Web-App (Next.js), damit du ohne Terminal arbeiten kannst:
   oder neu anlegen („Tech-YouTuber“ …). Creator in der Tabelle anhaken und in einen Ordner
   legen oder herausnehmen. Ein Creator kann in mehreren Ordnern liegen; einen Ordner löschen
   entfernt nur den Ordner, nicht die Creator.
+- **Stats für Unternehmen** – Button „📊 Stats für … laden“ über der Tabelle. Holt für die
+  angehakten Creator (oder, wenn keiner angehakt ist, für alle in der Liste/im Ordner) frisch von YouTube:
+  Ø und Median Aufrufe der letzten 12 Videos, Reichweite (Aufrufe ÷ Abos), Engagement
+  ((Likes + Kommentare) ÷ Aufrufe), Ø Likes/Kommentare, Uploads pro Monat, letztes Video.
+  Kostet etwa 2 Quota pro Creator (50 Creator ≈ 100). Anzeige im Reiter „Stats für Unternehmen“,
+  sortierbar per Klick auf die Spalte; steckt auch im Excel/CSV-Export. Jeder Abruf wird als
+  Tages-Stand gespeichert, so entsteht nebenbei ein Verlauf.
 - **Export** – Excel (.xlsx) oder CSV (öffnet sauber in deutschem Excel),
   immer mit den gerade gesetzten Filtern.
 

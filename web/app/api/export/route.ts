@@ -5,6 +5,12 @@ import { filtersFromParams, listCreators } from "@/lib/creators";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { CreatorRow } from "@/lib/types";
 
+/** Ø Aufrufe der letzten Videos im Verhältnis zu den Abos (0.25 = 25 %). */
+const reach = (r: CreatorRow) =>
+  r.avg_views_recent != null && r.followers_current ? r.avg_views_recent / r.followers_current : null;
+/** Anteil als Prozentzahl mit einer Nachkommastelle, z.B. 0.0453 -> 4.5 */
+const pct = (x: number | null) => (x == null ? "" : Math.round(Number(x) * 1000) / 10);
+
 type Col = { header: string; get: (r: CreatorRow) => string | number; width: number };
 
 function columns(folderNames: Map<string, string>): Col[] {
@@ -31,6 +37,18 @@ function columns(folderNames: Map<string, string>): Col[] {
       width: 24,
     },
     { header: "Notizen", get: (r) => r.notes ?? "", width: 30 },
+    // ---- Stats für Unternehmen (leer, wenn nie geladen) ----
+    { header: "Ø Aufrufe (letzte Videos)", get: (r) => r.avg_views_recent ?? "", width: 14 },
+    { header: "Median Aufrufe", get: (r) => r.median_views_recent ?? "", width: 12 },
+    { header: "Reichweite (Ø Aufrufe/Abos) %", get: (r) => pct(reach(r)), width: 14 },
+    { header: "Engagement %", get: (r) => pct(r.engagement_rate), width: 12 },
+    { header: "Ø Likes", get: (r) => r.avg_likes_recent ?? "", width: 9 },
+    { header: "Ø Kommentare", get: (r) => r.avg_comments_recent ?? "", width: 11 },
+    { header: "Uploads/Monat", get: (r) => r.uploads_per_month ?? "", width: 11 },
+    { header: "Letzter Upload", get: (r) => (r.last_upload_at ?? "").slice(0, 10), width: 13 },
+    { header: "Videos gesamt", get: (r) => r.video_count ?? "", width: 11 },
+    { header: "Aufrufe gesamt", get: (r) => r.total_views ?? "", width: 14 },
+    { header: "Stats vom", get: (r) => (r.stats_fetched_at ?? "").slice(0, 10), width: 11 },
   ];
 }
 

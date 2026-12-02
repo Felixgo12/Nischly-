@@ -23,6 +23,18 @@ export type CreatorRow = {
   niche_slugs: string[];
   niche_names: string;
   folder_ids: string[];
+  // „Stats für Unternehmen“ (leer, solange sie nie geladen wurden)
+  stats_fetched_at: string | null;
+  total_views: number | null;
+  video_count: number | null;
+  avg_views_recent: number | null;
+  median_views_recent: number | null;
+  avg_likes_recent: number | null;
+  avg_comments_recent: number | null;
+  engagement_rate: number | null; // 0.045 = 4,5 %
+  uploads_per_month: number | null;
+  last_upload_at: string | null;
+  videos_analyzed: number | null;
 };
 
 export type Folder = { id: string; name: string; created_at: string; count: number };
