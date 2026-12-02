@@ -303,8 +303,8 @@ export default function Home() {
     }
   }
 
-  /** Sucht auf YouTube. Bei "Weitersuchen" werden die neuen Seiten unter die bisherigen gehängt. */
-  async function runSearch(dryRun: boolean, continueSearch = false) {
+  /** Sucht auf YouTube (nur Vorschau, speichert nichts). Bei "Weitersuchen" werden die neuen Seiten unter die bisherigen gehängt. */
+  async function runSearch(continueSearch = false) {
     setBusy(true);
     setSearchError("");
     try {
@@ -323,7 +323,7 @@ export default function Home() {
           pageToken: continueSearch && cursor ? cursor.token : undefined,
           minSubs: searchSubs[0],
           maxSubs: searchSubs[1], // null = unbegrenzt
-          dryRun,
+          dryRun: true, // Suche speichert nie direkt – gespeichert wird erst über die Buttons unten
           folderId: saveFolder !== "__new" ? saveFolder : "",
           newFolder: saveFolder === "__new" ? newFolderName : "",
         }),
@@ -344,10 +344,6 @@ export default function Home() {
       setCursor({ key: searchKey, token: res.nextPageToken ?? null, pagesDone: batch.to });
       if (!continueSearch) setSavedIds(new Set());
       setSaveInfo(null);
-      if (!dryRun && res.saved) {
-        setSavedIds((old) => new Set([...old, ...res.hits.map((h) => h.id)]));
-        await afterSave(res.saved);
-      }
     } catch (e) {
       setSearchError((e as Error).message);
     } finally {
@@ -526,7 +522,7 @@ export default function Home() {
               className="grid search"
               onSubmit={(e) => {
                 e.preventDefault();
-                runSearch(false);
+                runSearch();
               }}
             >
               <label className="wide">
@@ -616,15 +612,12 @@ export default function Home() {
                 Nur Kanäle, die das Land ausdrücklich angeben
               </label>
               <div className="actions wide">
-                <button type="button" disabled={busy || !query} onClick={() => runSearch(true)}>
-                  Vorschau (nichts speichern)
+                <button className="primary" disabled={busy || !query}>
+                  {busy ? "Suche läuft …" : "Suchen"}
                 </button>
-                <button
-                  className="primary"
-                  disabled={busy || !query || !niche || (saveFolder === "__new" && !newFolderName.trim())}
-                >
-                  {busy ? "Suche läuft …" : "Suchen & speichern"}
-                </button>
+                <span className="muted small">
+                  Es wird noch nichts gespeichert – du entscheidest danach, welche Treffer du speicherst.
+                </span>
               </div>
             </form>
             <p className="muted small">
@@ -670,13 +663,13 @@ export default function Home() {
                         : `Diese ${allUnsaved.length} Treffer speichern`}
                     </button>
                   )}
+                  {allUnsaved.length > 0 && !niche && (
+                    <span className="muted small">Zum Speichern oben erst eine Nische auswählen.</span>
+                  )}
                   {canContinue && (
                     <>
-                      <button disabled={busy} onClick={() => runSearch(true, true)}>
-                        Weitersuchen: {pageLabel(cursor!.pagesDone + 1, cursor!.pagesDone + pages)} (Vorschau)
-                      </button>
-                      <button disabled={saveBlocked} onClick={() => runSearch(false, true)}>
-                        Weitersuchen & speichern
+                      <button disabled={busy} onClick={() => runSearch(true)}>
+                        Weitersuchen: {pageLabel(cursor!.pagesDone + 1, cursor!.pagesDone + pages)}
                       </button>
                     </>
                   )}
