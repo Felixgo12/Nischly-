@@ -27,7 +27,7 @@ type Channel = {
   };
 };
 
-async function yt(path: string, params: Record<string, string>) {
+export async function yt(path: string, params: Record<string, string>) {
   const url = new URL(`${YT_API}/${path}`);
   for (const [k, v] of Object.entries({ ...params, key: env("YOUTUBE_API_KEY") })) {
     url.searchParams.set(k, v);

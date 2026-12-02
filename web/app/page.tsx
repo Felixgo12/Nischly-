@@ -6,6 +6,77 @@ import RangeSlider from "@/components/RangeSlider";
 import { STATUSES, type CreatorRow, type Folder, type Hit, type Niche, type Rejected } from "@/lib/types";
 
 const fmt = new Intl.NumberFormat("de-DE");
+const pctFmt = new Intl.NumberFormat("de-DE", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const n = (v: number | null | undefined) => (v == null ? "–" : fmt.format(v));
+const pct = (v: number | null | undefined) => (v == null ? "–" : pctFmt.format(Number(v)));
+const day = (v: string | null | undefined) => (v ? new Date(v).toLocaleDateString("de-DE") : "–");
+/** Ø Aufrufe der letzten Videos im Verhältnis zu den Abos (0.25 = 25 %). */
+const reach = (r: CreatorRow) =>
+  r.avg_views_recent != null && r.followers_current ? r.avg_views_recent / r.followers_current : null;
+
+/** Spalten der Ansicht „Stats für Unternehmen“ – Klick auf die Überschrift sortiert. */
+type StatKey =
+  | "followers_current"
+  | "avg_views_recent"
+  | "median_views_recent"
+  | "reach"
+  | "engagement_rate"
+  | "avg_likes_recent"
+  | "avg_comments_recent"
+  | "uploads_per_month"
+  | "last_upload_at";
+const STAT_COLS: { key: StatKey; label: string; title: string; show: (r: CreatorRow) => string }[] = [
+  { key: "followers_current", label: "Abos", title: "Abonnenten", show: (r) => n(r.followers_current) },
+  {
+    key: "avg_views_recent",
+    label: "Ø Aufrufe",
+    title: "Durchschnittliche Aufrufe der letzten 12 Videos",
+    show: (r) => n(r.avg_views_recent),
+  },
+  {
+    key: "median_views_recent",
+    label: "Median Aufrufe",
+    title: "Typische Aufrufe pro Video – ein einzelner Ausreißer-Hit verfälscht diesen Wert nicht",
+    show: (r) => n(r.median_views_recent),
+  },
+  {
+    key: "reach",
+    label: "Reichweite",
+    title: "Ø Aufrufe ÷ Abos: wie viel Prozent der Abonnenten ein Video im Schnitt erreicht",
+    show: (r) => pct(reach(r)),
+  },
+  {
+    key: "engagement_rate",
+    label: "Engagement",
+    title: "(Likes + Kommentare) ÷ Aufrufe der letzten Videos",
+    show: (r) => pct(r.engagement_rate),
+  },
+  { key: "avg_likes_recent", label: "Ø Likes", title: "Ø Likes pro Video", show: (r) => n(r.avg_likes_recent) },
+  {
+    key: "avg_comments_recent",
+    label: "Ø Komm.",
+    title: "Ø Kommentare pro Video",
+    show: (r) => n(r.avg_comments_recent),
+  },
+  {
+    key: "uploads_per_month",
+    label: "Uploads/Monat",
+    title: "Neue Videos pro Monat (Schnitt der letzten 90 Tage)",
+    show: (r) => (r.uploads_per_month == null ? "–" : fmt.format(Number(r.uploads_per_month))),
+  },
+  {
+    key: "last_upload_at",
+    label: "Letztes Video",
+    title: "Datum des neuesten Videos",
+    show: (r) => day(r.last_upload_at),
+  },
+];
+const statValue = (r: CreatorRow, k: StatKey): number | null => {
+  if (k === "reach") return reach(r);
+  if (k === "last_upload_at") return r.last_upload_at ? Date.parse(r.last_upload_at) : null;
+  const v = r[k];
+  return v == null ? null : Number(v);
+};
 // Voreinstellung für neue Suchen (Mikro-Influencer). Am Regler frei änderbar.
 const SEARCH_DEFAULT: [number, number | null] = [1_000, 10_000];
 
@@ -66,6 +137,13 @@ export default function Home() {
   const [rows, setRows] = useState<CreatorRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [tableError, setTableError] = useState("");
+
+  // ---------- Stats für Unternehmen ----------
+  const [view, setView] = useState<"basis" | "stats">("basis");
+  const [statsBusy, setStatsBusy] = useState(false);
+  const [statsMsg, setStatsMsg] = useState("");
+  const [statsFailed, setStatsFailed] = useState<{ name: string; reason: string }[]>([]);
+  const [sortKey, setSortKey] = useState<StatKey>("engagement_rate");
 
   const filterQuery = useMemo(() => {
     const p = new URLSearchParams();
@@ -242,6 +320,62 @@ export default function Home() {
       setBusy(false);
     }
   }
+
+  /** Holt die Stats für die ausgewählten Creator – oder, wenn keiner angehakt ist, für alle in der Liste. */
+  async function loadStats() {
+    const target = rows.filter((r) => r.platform === "youtube" && (selected.size === 0 || selected.has(r.creator_id)));
+    if (!target.length) return;
+    if (
+      target.length > 100 &&
+      !window.confirm(
+        `Stats für ${target.length} Creator laden?\nDas kostet etwa ${target.length * 2} von 10.000 YouTube-Quota pro Tag.`,
+      )
+    )
+      return;
+    setStatsBusy(true);
+    setStatsFailed([]);
+    setTableError("");
+    let done = 0;
+    let quota = 0;
+    const failed: { name: string; reason: string }[] = [];
+    try {
+      for (let i = 0; i < target.length; i += 50) {
+        setStatsMsg(`Lade Stats … ${done} von ${target.length}`);
+        const res = await api<{ updated: number; failed: typeof failed; quota: number }>("/api/stats", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountIds: target.slice(i, i + 50).map((r) => r.account_id) }),
+        });
+        done += Math.min(50, target.length - i);
+        quota += res.quota;
+        failed.push(...res.failed);
+      }
+      setStatsMsg(
+        `Stats für ${target.length - failed.length} Creator aktualisiert (≈ ${quota} YouTube-Quota verbraucht).`,
+      );
+      setView("stats");
+    } catch (e) {
+      setStatsMsg("");
+      setTableError((e as Error).message);
+    } finally {
+      setStatsFailed(failed);
+      setStatsBusy(false);
+      loadRows();
+    }
+  }
+
+  // In der Stats-Ansicht: sortiert nach der gewählten Spalte, höchster Wert oben, ohne Stats ganz unten
+  const shownRows = useMemo(() => {
+    if (view !== "stats") return rows;
+    return [...rows].sort((a, b) => {
+      const x = statValue(a, sortKey);
+      const y = statValue(b, sortKey);
+      if (x == null) return y == null ? 0 : 1;
+      if (y == null) return -1;
+      return y - x;
+    });
+  }, [rows, view, sortKey]);
+  const withStats = rows.filter((r) => r.stats_fetched_at).length;
 
   async function setStatus(row: CreatorRow, status: string) {
     try {
@@ -566,6 +700,18 @@ export default function Home() {
                 )}
               </h2>
               <div className="actions">
+                <button
+                  className="primary"
+                  disabled={statsBusy || loading || rows.length === 0}
+                  onClick={loadStats}
+                  title="Holt Aufrufe, Engagement, Upload-Rhythmus usw. frisch von YouTube (≈ 2 Quota pro Creator)"
+                >
+                  {statsBusy
+                    ? "Lade Stats …"
+                    : selected.size > 0
+                      ? `📊 Stats für ${selected.size} ausgewählte laden`
+                      : `📊 Stats für ${rows.length} Creator laden`}
+                </button>
                 <a className="button" href={`/api/export?format=xlsx&${filterQuery}`}>
                   Excel herunterladen
                 </a>
@@ -651,6 +797,65 @@ export default function Home() {
                 </button>
               </div>
             )}
+            <div className="tabs" role="tablist">
+              <button
+                role="tab"
+                aria-selected={view === "basis"}
+                className={view === "basis" ? "tab active" : "tab"}
+                onClick={() => setView("basis")}
+              >
+                Übersicht
+              </button>
+              <button
+                role="tab"
+                aria-selected={view === "stats"}
+                className={view === "stats" ? "tab active" : "tab"}
+                onClick={() => setView("stats")}
+              >
+                📊 Stats für Unternehmen{" "}
+                <span className="muted">
+                  ({withStats}/{rows.length})
+                </span>
+              </button>
+            </div>
+            {statsMsg && <p className="small">{statsMsg}</p>}
+            {statsFailed.length > 0 && (
+              <details className="rejected">
+                <summary>{statsFailed.length} Creator konnten nicht geladen werden – warum?</summary>
+                <ul className="small">
+                  {statsFailed.map((x, i) => (
+                    <li key={i}>
+                      {x.name}: <span className="muted">{x.reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            {view === "stats" && (
+              <details className="rejected">
+                <summary>Was bedeuten die Zahlen? (zum Aufklappen klicken)</summary>
+                <ul className="small legend">
+                  <li>
+                    <strong>Ø Aufrufe / Median Aufrufe</strong> – Aufrufe pro Video, gerechnet über die letzten 12
+                    Videos (Videos jünger als 3 Tage zählen nicht, die sammeln noch). Der Median zeigt, was ein{" "}
+                    <em>typisches</em> Video schafft – ein einzelner viraler Hit treibt ihn nicht hoch.
+                  </li>
+                  <li>
+                    <strong>Reichweite</strong> – Ø Aufrufe geteilt durch Abos. Zeigt, wie viele der Abonnenten wirklich
+                    zuschauen. Bei kleinen Kanälen sind 10–30 % normal, über 50 % sehr stark.
+                  </li>
+                  <li>
+                    <strong>Engagement</strong> – (Likes + Kommentare) geteilt durch Aufrufe. Auf YouTube sind etwa 2–4
+                    % üblich, ab 5 % sehr gut. Das ist für Marken meist die wichtigste Zahl.
+                  </li>
+                  <li>
+                    <strong>Uploads/Monat</strong> und <strong>Letztes Video</strong> – ist der Kanal aktiv und
+                    regelmäßig? Kanäle ohne Video seit Monaten eignen sich selten für Kooperationen.
+                  </li>
+                  <li>Klick auf eine Spaltenüberschrift sortiert danach (höchster Wert oben).</li>
+                </ul>
+              </details>
+            )}
             <p className="muted small">
               {loading
                 ? "Lade …"
@@ -671,16 +876,36 @@ export default function Home() {
                       />
                     </th>
                     <th>Name</th>
-                    <th className="num">Abos</th>
-                    <th>Nischen</th>
-                    <th>Ordner</th>
-                    <th>Land</th>
-                    <th>Status</th>
-                    <th>Geprüft</th>
+                    {view === "stats" ? (
+                      <>
+                        {STAT_COLS.map((c) => (
+                          <th
+                            key={c.key}
+                            className={c.key === "last_upload_at" ? "sortable" : "num sortable"}
+                            title={c.title}
+                            onClick={() => setSortKey(c.key)}
+                            aria-sort={sortKey === c.key ? "descending" : undefined}
+                          >
+                            {c.label}
+                            {sortKey === c.key ? " ▼" : ""}
+                          </th>
+                        ))}
+                        <th>Stats vom</th>
+                      </>
+                    ) : (
+                      <>
+                        <th className="num">Abos</th>
+                        <th>Nischen</th>
+                        <th>Ordner</th>
+                        <th>Land</th>
+                        <th>Status</th>
+                        <th>Geprüft</th>
+                      </>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r) => (
+                  {shownRows.map((r) => (
                     <tr key={r.account_id} className={selected.has(r.creator_id) ? "sel" : ""}>
                       <td className="cb">
                         <input
@@ -699,18 +924,31 @@ export default function Home() {
                         )}{" "}
                         <span className="muted">{r.handle}</span>
                       </td>
-                      <td className="num">{r.followers_current == null ? "–" : fmt.format(r.followers_current)}</td>
-                      <td>{r.niche_names}</td>
-                      <td>{(r.folder_ids ?? []).map(folderName).filter(Boolean).join(", ")}</td>
-                      <td>{r.country ?? "–"}</td>
-                      <td>
-                        <select value={r.status} onChange={(e) => setStatus(r, e.target.value)}>
-                          {STATUSES.map((s) => (
-                            <option key={s}>{s}</option>
+                      {view === "stats" ? (
+                        <>
+                          {STAT_COLS.map((c) => (
+                            <td key={c.key} className={c.key === "last_upload_at" ? "" : "num"}>
+                              {c.show(r)}
+                            </td>
                           ))}
-                        </select>
-                      </td>
-                      <td>{r.last_checked_at ? new Date(r.last_checked_at).toLocaleDateString("de-DE") : "–"}</td>
+                          <td className="muted">{day(r.stats_fetched_at)}</td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="num">{r.followers_current == null ? "–" : fmt.format(r.followers_current)}</td>
+                          <td>{r.niche_names}</td>
+                          <td>{(r.folder_ids ?? []).map(folderName).filter(Boolean).join(", ")}</td>
+                          <td>{r.country ?? "–"}</td>
+                          <td>
+                            <select value={r.status} onChange={(e) => setStatus(r, e.target.value)}>
+                              {STATUSES.map((s) => (
+                                <option key={s}>{s}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td>{r.last_checked_at ? new Date(r.last_checked_at).toLocaleDateString("de-DE") : "–"}</td>
+                        </>
+                      )}
                     </tr>
                   ))}
                 </tbody>
