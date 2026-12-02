@@ -131,6 +131,7 @@ export default function Home() {
   // Ergebnisse aller Suchseiten dieser Suche – "Weitersuchen" hängt neue Seiten unten an
   const [batches, setBatches] = useState<Batch[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set()); // in dieser Sitzung gespeichert
+  const [picked, setPicked] = useState<Set<string>>(new Set()); // angehakte Treffer, die gespeichert werden sollen
   const [saveInfo, setSaveInfo] = useState<{ created: number; updated: number; folderId: string | null } | null>(
     null,
   );
@@ -283,6 +284,21 @@ export default function Home() {
   const shownHits = (b: Batch) => (hideKnown ? b.hits.filter((h) => !h.known) : b.hits);
   const unsaved = (hits: Hit[]) => hits.filter((h) => !savedIds.has(h.id));
   const allUnsaved = unsaved(batches.flatMap(shownHits));
+  const pickedHits = allUnsaved.filter((h) => picked.has(h.id));
+  const allPicked = (hits: Hit[]) => hits.length > 0 && hits.every((h) => picked.has(h.id));
+  /** Hakt die Treffer an – oder, wenn schon alle angehakt sind, wieder ab. */
+  function pickAll(hits: Hit[]) {
+    const on = !allPicked(hits);
+    setPicked((old) => {
+      const next = new Set(old);
+      for (const h of hits) {
+        if (on) next.add(h.id);
+        else next.delete(h.id);
+      }
+      return next;
+    });
+  }
+  const pickOne = (id: string) => pickAll(allUnsaved.filter((h) => h.id === id));
   const lastRange = batches.length ? batches[batches.length - 1].range : undefined;
   const pageLabel = (from: number, to: number) => (from === to ? `Seite ${from}` : `Seite ${from}–${to}`);
   const canContinue = !!cursor && cursor.key === searchKey && !!cursor.token;
@@ -303,8 +319,8 @@ export default function Home() {
     }
   }
 
-  /** Sucht auf YouTube. Bei "Weitersuchen" werden die neuen Seiten unter die bisherigen gehängt. */
-  async function runSearch(dryRun: boolean, continueSearch = false) {
+  /** Sucht auf YouTube (nur Vorschau, speichert nichts). Bei "Weitersuchen" werden die neuen Seiten unter die bisherigen gehängt. */
+  async function runSearch(continueSearch = false) {
     setBusy(true);
     setSearchError("");
     try {
@@ -323,7 +339,7 @@ export default function Home() {
           pageToken: continueSearch && cursor ? cursor.token : undefined,
           minSubs: searchSubs[0],
           maxSubs: searchSubs[1], // null = unbegrenzt
-          dryRun,
+          dryRun: true, // Suche speichert nie direkt – gespeichert wird erst über die Buttons unten
           folderId: saveFolder !== "__new" ? saveFolder : "",
           newFolder: saveFolder === "__new" ? newFolderName : "",
         }),
@@ -342,12 +358,11 @@ export default function Home() {
       };
       setBatches([...keep, batch]);
       setCursor({ key: searchKey, token: res.nextPageToken ?? null, pagesDone: batch.to });
-      if (!continueSearch) setSavedIds(new Set());
-      setSaveInfo(null);
-      if (!dryRun && res.saved) {
-        setSavedIds((old) => new Set([...old, ...res.hits.map((h) => h.id)]));
-        await afterSave(res.saved);
+      if (!continueSearch) {
+        setSavedIds(new Set());
+        setPicked(new Set());
       }
+      setSaveInfo(null);
     } catch (e) {
       setSearchError((e as Error).message);
     } finally {
@@ -390,6 +405,7 @@ export default function Home() {
           }
         }
         setSavedIds((old) => new Set([...old, ...chunk]));
+        setPicked((old) => new Set([...old].filter((id) => !chunk.includes(id))));
       }
       await afterSave(total);
     } catch (e) {
@@ -526,7 +542,7 @@ export default function Home() {
               className="grid search"
               onSubmit={(e) => {
                 e.preventDefault();
-                runSearch(false);
+                runSearch();
               }}
             >
               <label className="wide">
@@ -616,15 +632,12 @@ export default function Home() {
                 Nur Kanäle, die das Land ausdrücklich angeben
               </label>
               <div className="actions wide">
-                <button type="button" disabled={busy || !query} onClick={() => runSearch(true)}>
-                  Vorschau (nichts speichern)
+                <button className="primary" disabled={busy || !query}>
+                  {busy ? "Suche läuft …" : "Suchen"}
                 </button>
-                <button
-                  className="primary"
-                  disabled={busy || !query || !niche || (saveFolder === "__new" && !newFolderName.trim())}
-                >
-                  {busy ? "Suche läuft …" : "Suchen & speichern"}
-                </button>
+                <span className="muted small">
+                  Es wird noch nichts gespeichert – du entscheidest danach, welche Treffer du speicherst.
+                </span>
               </div>
             </form>
             <p className="muted small">
@@ -659,24 +672,33 @@ export default function Home() {
                 </p>
                 <div className="actions">
                   {allUnsaved.length > 0 && (
-                    <button
-                      className="primary"
-                      disabled={saveBlocked}
-                      onClick={() => saveHits(allUnsaved)}
-                      title={niche ? "" : "Erst eine Nische auswählen"}
-                    >
-                      {batches.length > 1
-                        ? `Alle ${allUnsaved.length} Treffer (${pageLabel(1, batches[batches.length - 1].to)}) speichern`
-                        : `Diese ${allUnsaved.length} Treffer speichern`}
-                    </button>
+                    <>
+                      <button disabled={busy} onClick={() => pickAll(allUnsaved)}>
+                        {allPicked(allUnsaved)
+                          ? "Alle abhaken"
+                          : batches.length > 1
+                            ? `Alle anhaken (${pageLabel(1, batches[batches.length - 1].to)})`
+                            : "Alle anhaken"}
+                      </button>
+                      <button
+                        className="primary"
+                        disabled={saveBlocked || pickedHits.length === 0}
+                        onClick={() => saveHits(pickedHits)}
+                        title={niche ? "" : "Erst eine Nische auswählen"}
+                      >
+                        {pickedHits.length === 0
+                          ? "Angehakte speichern"
+                          : `${pickedHits.length} angehakte speichern`}
+                      </button>
+                    </>
+                  )}
+                  {allUnsaved.length > 0 && !niche && (
+                    <span className="muted small">Zum Speichern oben erst eine Nische auswählen.</span>
                   )}
                   {canContinue && (
                     <>
-                      <button disabled={busy} onClick={() => runSearch(true, true)}>
-                        Weitersuchen: {pageLabel(cursor!.pagesDone + 1, cursor!.pagesDone + pages)} (Vorschau)
-                      </button>
-                      <button disabled={saveBlocked} onClick={() => runSearch(false, true)}>
-                        Weitersuchen & speichern
+                      <button disabled={busy} onClick={() => runSearch(true)}>
+                        Weitersuchen: {pageLabel(cursor!.pagesDone + 1, cursor!.pagesDone + pages)}
                       </button>
                     </>
                   )}
@@ -700,11 +722,6 @@ export default function Home() {
                           {hits.length > 0 && open.length === 0 && " · alle gespeichert ✓"}
                         </span>
                       </summary>
-                      {batches.length > 1 && open.length > 0 && (
-                        <button className="small-btn" disabled={saveBlocked} onClick={() => saveHits(open)}>
-                          Nur diese {open.length} von {pageLabel(b.from, b.to)} speichern
-                        </button>
-                      )}
                       {hits.length === 0 ? (
                         <p className="muted small">Auf dieser Seite keine neuen passenden Kanäle.</p>
                       ) : (
@@ -712,6 +729,16 @@ export default function Home() {
                           <table>
                             <thead>
                               <tr>
+                                <th className="cb">
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`Alle auf ${pageLabel(b.from, b.to)} anhaken`}
+                                    title={`Alle auf ${pageLabel(b.from, b.to)} anhaken`}
+                                    disabled={open.length === 0}
+                                    checked={allPicked(open)}
+                                    onChange={() => pickAll(open)}
+                                  />
+                                </th>
                                 <th>Kanal</th>
                                 <th className="num">Abos</th>
                                 <th className="num">Videos</th>
@@ -720,7 +747,21 @@ export default function Home() {
                             </thead>
                             <tbody>
                               {hits.map((h) => (
-                                <tr key={h.id} className={h.known || savedIds.has(h.id) ? "known" : ""}>
+                                <tr
+                                  key={h.id}
+                                  className={
+                                    savedIds.has(h.id) ? "known" : picked.has(h.id) ? "sel" : h.known ? "known" : ""
+                                  }
+                                >
+                                  <td className="cb">
+                                    <input
+                                      type="checkbox"
+                                      aria-label={`${h.title} anhaken`}
+                                      disabled={savedIds.has(h.id)}
+                                      checked={savedIds.has(h.id) || picked.has(h.id)}
+                                      onChange={() => pickOne(h.id)}
+                                    />
+                                  </td>
                                   <td>
                                     <a href={h.url} target="_blank" rel="noreferrer">
                                       {h.title}
