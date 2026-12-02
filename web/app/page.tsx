@@ -90,6 +90,16 @@ type SearchResult = {
   range?: { min: number; max: number | null };
 };
 
+/** Ein Block Suchergebnisse, z.B. "Seite 2" oder "Seite 3–5". */
+type Batch = {
+  from: number;
+  to: number;
+  found: number;
+  hits: Hit[];
+  rejected: Rejected[];
+  range?: { min: number; max: number | null };
+};
+
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);
   const data = await r.json().catch(() => ({}));
@@ -118,8 +128,12 @@ export default function Home() {
   const [saveFolder, setSaveFolder] = useState(""); // "" = kein Ordner, "__new" = neuer Ordner, sonst ID
   const [newFolderName, setNewFolderName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<SearchResult | null>(null);
-  const [lastWasPreview, setLastWasPreview] = useState(false);
+  // Ergebnisse aller Suchseiten dieser Suche – "Weitersuchen" hängt neue Seiten unten an
+  const [batches, setBatches] = useState<Batch[]>([]);
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set()); // in dieser Sitzung gespeichert
+  const [saveInfo, setSaveInfo] = useState<{ created: number; updated: number; folderId: string | null } | null>(
+    null,
+  );
   const [searchError, setSearchError] = useState("");
 
   // ---------- Tabelle ----------
@@ -264,12 +278,33 @@ export default function Home() {
 
   // Gleiche Suche = gleicher Begriff + gleiche Einstellungen. Nur dann kann man weitersuchen.
   const searchKey = JSON.stringify([query.trim(), region, mode, order, strict, searchSubs]);
-  const knownCount = result?.hits.filter((h) => h.known).length ?? 0;
-  const visibleHits = result ? (hideKnown ? result.hits.filter((h) => !h.known) : result.hits) : [];
+  const allHits = batches.flatMap((b) => b.hits);
+  const knownCount = allHits.filter((h) => h.known).length;
+  const shownHits = (b: Batch) => (hideKnown ? b.hits.filter((h) => !h.known) : b.hits);
+  const unsaved = (hits: Hit[]) => hits.filter((h) => !savedIds.has(h.id));
+  const allUnsaved = unsaved(batches.flatMap(shownHits));
+  const lastRange = batches.length ? batches[batches.length - 1].range : undefined;
+  const pageLabel = (from: number, to: number) => (from === to ? `Seite ${from}` : `Seite ${from}–${to}`);
   const canContinue = !!cursor && cursor.key === searchKey && !!cursor.token;
   const exhausted = !!cursor && cursor.key === searchKey && !cursor.token;
+  const saveBlocked = busy || !niche || (saveFolder === "__new" && !newFolderName.trim());
 
-  async function runSearch(dryRun: boolean, channelIds?: string[], continueSearch = false) {
+  /** Nach dem Speichern: Ordner merken, Liste und Ordner neu laden. */
+  async function afterSave(info: { created: number; updated: number; folderId: string | null }) {
+    setSaveInfo(info);
+    if (info.folderId) {
+      await loadFolders();
+      setSaveFolder(info.folderId); // nächster Speichervorgang landet im selben Ordner
+      setNewFolderName("");
+      openFolder(info.folderId);
+    } else {
+      loadFolders();
+      loadRows();
+    }
+  }
+
+  /** Sucht auf YouTube. Bei "Weitersuchen" werden die neuen Seiten unter die bisherigen gehängt. */
+  async function runSearch(dryRun: boolean, continueSearch = false) {
     setBusy(true);
     setSearchError("");
     try {
@@ -289,31 +324,74 @@ export default function Home() {
           minSubs: searchSubs[0],
           maxSubs: searchSubs[1], // null = unbegrenzt
           dryRun,
-          channelIds,
           folderId: saveFolder !== "__new" ? saveFolder : "",
           newFolder: saveFolder === "__new" ? newFolderName : "",
         }),
       });
-      setResult(res);
-      setLastWasPreview(dryRun);
-      if (!channelIds) {
-        setCursor({
-          key: searchKey,
-          token: res.nextPageToken ?? null,
-          pagesDone: (continueSearch && cursor ? cursor.pagesDone : 0) + pages,
+      const keep = continueSearch && cursor ? batches : [];
+      const from = continueSearch && cursor ? cursor.pagesDone + 1 : 1;
+      // Kanäle, die schon auf einer früheren Seite standen, nicht doppelt zeigen
+      const seen = new Set(keep.flatMap((b) => [...b.hits, ...b.rejected].map((h) => h.id)));
+      const batch: Batch = {
+        from,
+        to: from + pages - 1,
+        found: res.found,
+        hits: res.hits.filter((h) => !seen.has(h.id)),
+        rejected: (res.rejected ?? []).filter((h) => !seen.has(h.id)),
+        range: res.range,
+      };
+      setBatches([...keep, batch]);
+      setCursor({ key: searchKey, token: res.nextPageToken ?? null, pagesDone: batch.to });
+      if (!continueSearch) setSavedIds(new Set());
+      setSaveInfo(null);
+      if (!dryRun && res.saved) {
+        setSavedIds((old) => new Set([...old, ...res.hits.map((h) => h.id)]));
+        await afterSave(res.saved);
+      }
+    } catch (e) {
+      setSearchError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Speichert Treffer aus der Vorschau (ohne neu zu suchen). Große Mengen in Paketen zu 250. */
+  async function saveHits(hits: Hit[]) {
+    const ids = hits.map((h) => h.id);
+    if (!ids.length) return;
+    setBusy(true);
+    setSearchError("");
+    let folderId = saveFolder !== "__new" ? saveFolder : "";
+    let newFolder = saveFolder === "__new" ? newFolderName : "";
+    const total = { created: 0, updated: 0, folderId: (folderId || null) as string | null };
+    try {
+      for (let i = 0; i < ids.length; i += 250) {
+        const chunk = ids.slice(i, i + 250);
+        const res = await api<SearchResult>("/api/search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            niche,
+            minSubs: searchSubs[0],
+            maxSubs: searchSubs[1],
+            channelIds: chunk,
+            folderId,
+            newFolder,
+          }),
         });
-      }
-      if (!dryRun) {
-        if (res.saved?.folderId) {
-          await loadFolders();
-          setSaveFolder(res.saved.folderId); // nächster Speichervorgang landet im selben Ordner
-          setNewFolderName("");
-          openFolder(res.saved.folderId);
-        } else {
-          loadFolders();
-          loadRows();
+        if (res.saved) {
+          total.created += res.saved.created;
+          total.updated += res.saved.updated;
+          total.folderId = res.saved.folderId;
+          // ein neu angelegter Ordner wird für die weiteren Pakete wiederverwendet
+          if (res.saved.folderId) {
+            folderId = res.saved.folderId;
+            newFolder = "";
+          }
         }
+        setSavedIds((old) => new Set([...old, ...chunk]));
       }
+      await afterSave(total);
     } catch (e) {
       setSearchError((e as Error).message);
     } finally {
@@ -554,131 +632,152 @@ export default function Home() {
             </p>
             {searchError && <p className="error">{searchError}</p>}
 
-            {result && (
+            {batches.length > 0 && (
               <div className="result">
                 <p>
-                  <strong>{result.found}</strong> Kanäle gefunden, <strong>{result.hits.length}</strong> davon mit{" "}
-                  {result.range
-                    ? `${fmt.format(result.range.min)}–${result.range.max == null ? "unbegrenzt" : fmt.format(result.range.max)}`
+                  <strong>{batches.reduce((s, b) => s + b.found, 0)}</strong> Kanäle gefunden,{" "}
+                  <strong>{allHits.length}</strong> davon mit{" "}
+                  {lastRange
+                    ? `${fmt.format(lastRange.min)}–${lastRange.max == null ? "unbegrenzt" : fmt.format(lastRange.max)}`
                     : ""}{" "}
-                  Abos.{" "}
-                  {result.saved && (
-                    <>
-                      Gespeichert: {result.saved.created} neu, {result.saved.updated} aktualisiert.
-                    </>
-                  )}
-                  {result.saved?.folderId && <> Liegt jetzt im Ordner „{folderName(result.saved.folderId)}“.</>}
-                  {lastWasPreview && <> (Vorschau – noch nichts gespeichert.)</>}
+                  Abos.
                   {knownCount > 0 && (
                     <>
                       {" "}
-                      {knownCount} davon {knownCount === 1 ? "ist" : "sind"} schon in deiner Datenbank
+                      {knownCount} davon {knownCount === 1 ? "war" : "waren"} schon in deiner Datenbank
                       {hideKnown ? " und ausgeblendet" : ""}.
                     </>
                   )}
-                  {cursor && cursor.key === searchKey && <> Durchsucht: Seite 1–{cursor.pagesDone}.</>}
+                  {cursor && cursor.key === searchKey && <> Durchsucht: {pageLabel(1, cursor.pagesDone)}.</>}
+                  {saveInfo && (
+                    <>
+                      {" "}
+                      Gespeichert: {saveInfo.created} neu, {saveInfo.updated} aktualisiert.
+                      {saveInfo.folderId && <> Liegt jetzt im Ordner „{folderName(saveInfo.folderId)}“.</>}
+                    </>
+                  )}
                 </p>
-                {(canContinue || exhausted) && (
-                  <div className="actions">
-                    {canContinue ? (
-                      <>
-                        <button disabled={busy} onClick={() => runSearch(true, undefined, true)}>
-                          Weitersuchen: Seite {cursor!.pagesDone + 1}–{cursor!.pagesDone + pages} (Vorschau)
+                <div className="actions">
+                  {allUnsaved.length > 0 && (
+                    <button
+                      className="primary"
+                      disabled={saveBlocked}
+                      onClick={() => saveHits(allUnsaved)}
+                      title={niche ? "" : "Erst eine Nische auswählen"}
+                    >
+                      {batches.length > 1
+                        ? `Alle ${allUnsaved.length} Treffer (${pageLabel(1, batches[batches.length - 1].to)}) speichern`
+                        : `Diese ${allUnsaved.length} Treffer speichern`}
+                    </button>
+                  )}
+                  {canContinue && (
+                    <>
+                      <button disabled={busy} onClick={() => runSearch(true, true)}>
+                        Weitersuchen: {pageLabel(cursor!.pagesDone + 1, cursor!.pagesDone + pages)} (Vorschau)
+                      </button>
+                      <button disabled={saveBlocked} onClick={() => runSearch(false, true)}>
+                        Weitersuchen & speichern
+                      </button>
+                    </>
+                  )}
+                  {exhausted && (
+                    <span className="muted small">
+                      YouTube liefert für diese Suche keine weiteren Treffer. Probier einen anderen Begriff, die Suchart
+                      „Videos“ oder eine andere Sortierung.
+                    </span>
+                  )}
+                </div>
+
+                {batches.map((b) => {
+                  const hits = shownHits(b);
+                  const open = unsaved(hits);
+                  return (
+                    <details key={b.from} className="batch" open>
+                      <summary>
+                        <strong>{pageLabel(b.from, b.to)}</strong>{" "}
+                        <span className="muted">
+                          – {hits.length} Treffer
+                          {hits.length > 0 && open.length === 0 && " · alle gespeichert ✓"}
+                        </span>
+                      </summary>
+                      {batches.length > 1 && open.length > 0 && (
+                        <button className="small-btn" disabled={saveBlocked} onClick={() => saveHits(open)}>
+                          Nur diese {open.length} von {pageLabel(b.from, b.to)} speichern
                         </button>
-                        <button
-                          disabled={busy || !niche || (saveFolder === "__new" && !newFolderName.trim())}
-                          onClick={() => runSearch(false, undefined, true)}
-                        >
-                          Weitersuchen & speichern
-                        </button>
-                      </>
-                    ) : (
-                      <span className="muted small">
-                        YouTube liefert für diese Suche keine weiteren Treffer. Probier einen anderen Begriff, die
-                        Suchart „Videos“ oder eine andere Sortierung.
-                      </span>
-                    )}
-                  </div>
-                )}
-                {lastWasPreview && visibleHits.length > 0 && (
-                  <button
-                    className="primary"
-                    disabled={busy || !niche || (saveFolder === "__new" && !newFolderName.trim())}
-                    onClick={() =>
-                      runSearch(
-                        false,
-                        visibleHits.map((h) => h.id),
-                      )
-                    }
-                    title={niche ? "" : "Erst eine Nische auswählen"}
-                  >
-                    Diese {visibleHits.length} Treffer speichern
-                  </button>
-                )}
-                {visibleHits.length > 0 && (
-                  <div className="tablewrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Kanal</th>
-                          <th className="num">Abos</th>
-                          <th className="num">Videos</th>
-                          <th>Land</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {visibleHits.map((h) => (
-                          <tr key={h.id} className={h.known ? "known" : ""}>
-                            <td>
-                              <a href={h.url} target="_blank" rel="noreferrer">
-                                {h.title}
-                              </a>{" "}
-                              <span className="muted">{h.handle}</span>
-                              {h.known && <span className="badge">schon gespeichert</span>}
-                            </td>
-                            <td className="num">{fmt.format(h.subscribers)}</td>
-                            <td className="num">{fmt.format(h.videos)}</td>
-                            <td>{h.country ?? "–"}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-                {result.rejected && result.rejected.length > 0 && (
-                  <details className="rejected">
-                    <summary>
-                      {result.rejected.length} gefunden, aber aussortiert – warum? (zum Aufklappen klicken)
-                    </summary>
-                    <div className="tablewrap">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Kanal</th>
-                            <th className="num">Abos</th>
-                            <th>Land</th>
-                            <th>Grund</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {result.rejected.map((h) => (
-                            <tr key={h.id}>
-                              <td>
-                                <a href={h.url} target="_blank" rel="noreferrer">
-                                  {h.title}
-                                </a>{" "}
-                                <span className="muted">{h.handle}</span>
-                              </td>
-                              <td className="num">{fmt.format(h.subscribers)}</td>
-                              <td>{h.country ?? "–"}</td>
-                              <td className="muted">{h.reason}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </details>
-                )}
+                      )}
+                      {hits.length === 0 ? (
+                        <p className="muted small">Auf dieser Seite keine neuen passenden Kanäle.</p>
+                      ) : (
+                        <div className="tablewrap">
+                          <table>
+                            <thead>
+                              <tr>
+                                <th>Kanal</th>
+                                <th className="num">Abos</th>
+                                <th className="num">Videos</th>
+                                <th>Land</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {hits.map((h) => (
+                                <tr key={h.id} className={h.known || savedIds.has(h.id) ? "known" : ""}>
+                                  <td>
+                                    <a href={h.url} target="_blank" rel="noreferrer">
+                                      {h.title}
+                                    </a>{" "}
+                                    <span className="muted">{h.handle}</span>
+                                    {savedIds.has(h.id) ? (
+                                      <span className="badge">gespeichert ✓</span>
+                                    ) : (
+                                      h.known && <span className="badge">schon gespeichert</span>
+                                    )}
+                                  </td>
+                                  <td className="num">{fmt.format(h.subscribers)}</td>
+                                  <td className="num">{fmt.format(h.videos)}</td>
+                                  <td>{h.country ?? "–"}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                      {b.rejected.length > 0 && (
+                        <details className="rejected">
+                          <summary>
+                            {b.rejected.length} gefunden, aber aussortiert – warum? (zum Aufklappen klicken)
+                          </summary>
+                          <div className="tablewrap">
+                            <table>
+                              <thead>
+                                <tr>
+                                  <th>Kanal</th>
+                                  <th className="num">Abos</th>
+                                  <th>Land</th>
+                                  <th>Grund</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {b.rejected.map((h) => (
+                                  <tr key={h.id}>
+                                    <td>
+                                      <a href={h.url} target="_blank" rel="noreferrer">
+                                        {h.title}
+                                      </a>{" "}
+                                      <span className="muted">{h.handle}</span>
+                                    </td>
+                                    <td className="num">{fmt.format(h.subscribers)}</td>
+                                    <td>{h.country ?? "–"}</td>
+                                    <td className="muted">{h.reason}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </details>
+                      )}
+                    </details>
+                  );
+                })}
               </div>
             )}
           </section>
