@@ -22,8 +22,8 @@ Ablauf pro Stichwort:
 3. Pflichtprüfung: 1.000–10.000 sichtbare Abos, mind. 5 Videos, letztes Video höchstens 60 Tage alt,
    deutschsprachig bzw. DACH, kein Firmen-/Medien-/Compilation-Kanal. Sonst → `channel_rejections`.
 4. Score 0–100 (je 25 Punkte): Ø-Aufrufe pro Abo (Ziel 10 %), Engagement (Ziel 2 %),
-   Uploads pro Monat (Ziel 2, bei jungen Kanälen ab dem ersten Video gerechnet), Passung zur Nische.
-5. Ab 60 Punkten direkt in die Datenbank, darunter in die Prüfliste `channel_review`.
+   Uploads pro Monat (Ziel 1, bei jungen Kanälen ab dem ersten Video gerechnet), Passung zur Nische.
+5. Ab 75 Punkten direkt in die Datenbank, darunter in die Prüfliste `channel_review`.
    Dort `status` auf `freigegeben` setzen → Kanal wird automatisch übernommen.
 
 „Kontakt vorhanden“ (E-Mail oder Social-Link in der Beschreibung) ist kein Filter, sondern das Feld `has_contact`.

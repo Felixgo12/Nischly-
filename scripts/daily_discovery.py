@@ -57,9 +57,9 @@ ORDERS = ["relevance", "date", "viewCount"]
 # Score: vier Teile mit je 25 Punkten. Ziel erreicht = volle Punkte, darunter anteilig.
 TARGET_VIEWS_PER_SUB = 0.10    # Ø Aufrufe pro Abonnent
 TARGET_ENGAGEMENT = 0.02       # (Likes + Kommentare) / Aufrufe
-TARGET_UPLOADS_PER_MONTH = 2
+TARGET_UPLOADS_PER_MONTH = 1
 TARGET_NICHE_HITS = 3          # so viele der letzten Videotitel sollen zum Stichwort passen
-SCORE_DIRECT = 60              # ab hier direkt in die Datenbank, sonst Prüfliste
+SCORE_DIRECT = 75              # ab hier direkt in die Datenbank, sonst Prüfliste
 
 DEFAULT_BUDGET = 9_500         # Quota-Einheiten pro Lauf (Rest als Puffer)
 SEARCH_COST = 100
@@ -67,7 +67,9 @@ SEARCH_COST = 100
 # Firmen-, Medien- und Compilation-Kanäle (im Kanalnamen)
 COMPANY_TITLE = re.compile(
     r"\b(gmbh|ug \(haftungsbeschränkt\)|shop|store|onlineshop|news|nachrichten|"
-    r"zeitung|magazin|verlag|rundfunk|radio|compilations?|best of|highlights)\b",
+    r"zeitung|magazin|verlag|rundfunk|radio|compilations?|best of|highlights|"
+    r"gruppe|group|akademie|academy|agentur|institut|verband|versicherung|bank|"
+    r"immobilien gmbh|portal|finanzwissen|holding|e\.\s?v\.)(?!\w)",
     re.I,
 )
 # Eindeutige Hinweise in der Beschreibung
