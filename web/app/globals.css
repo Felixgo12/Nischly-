@@ -119,3 +119,8 @@ tr.known td { color: var(--muted); }
 th.sortable { cursor: pointer; user-select: none; }
 th.sortable:hover { color: var(--accent); }
 .legend { display: grid; gap: 0.4rem; margin: 0.4rem 0 0.8rem; padding-left: 1.2rem; }
+
+/* ---------- Prüfliste ---------- */
+td.reasons { white-space: normal; min-width: 260px; }
+td.reasons ul { margin: 0; padding-left: 1rem; display: grid; gap: 0.15rem; }
+td.reasons li { font-size: 0.85rem; }
