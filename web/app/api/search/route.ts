@@ -66,7 +66,7 @@ export async function POST(req: Request) {
         hits,
         saved,
         range,
-        quota: Math.ceil(channelIds.length / 50),
+        quota: Math.ceil(channelIds.length / 50) + channels.length,
       });
     }
 
@@ -97,7 +97,8 @@ export async function POST(req: Request) {
       saved,
       range,
       nextPageToken,
-      quota: pages * 100 + Math.ceil(found / 50),
+      // + 1 Einheit Aktivitätsprüfung pro Kanal im Abo-Bereich
+      quota: pages * 100 + Math.ceil(found / 50) + channels.length + rejected.filter((r) => /Video/.test(r.reason)).length,
     });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
