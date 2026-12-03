@@ -26,7 +26,8 @@ from dotenv import load_dotenv
 load_dotenv()
 YT_KEY = os.environ.get("YOUTUBE_API_KEY")
 SB_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
-SB_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+# Neuer Key (sb_secret_...) oder alter service_role-Key – beides geht.
+SB_KEY = os.environ.get("SUPABASE_SECRET_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
 
 YT_API = "https://www.googleapis.com/youtube/v3"
 MIN_SUBS, MAX_SUBS = 1_000, 10_000
@@ -65,6 +66,16 @@ def channel_details(ids):
     return out
 
 
+def country_ok(ch, country, strict):
+    """Land-Filter: Viele Kanäle geben kein Land an.
+    Normal: Kanäle ohne Angabe bleiben drin, nur fremde Länder fliegen raus.
+    --strict-country: nur Kanäle, die ausdrücklich dieses Land angeben."""
+    c = ch["snippet"].get("country")
+    if c is None:
+        return not strict
+    return c.upper() == country.upper()
+
+
 def in_range(ch):
     s = ch.get("statistics", {})
     if s.get("hiddenSubscriberCount"):
@@ -76,9 +87,11 @@ def in_range(ch):
 def sb(method, table, **kw):
     """Kleiner Helfer für die Supabase-REST-API (PostgREST)."""
     headers = {
-        "apikey": SB_KEY, "Authorization": f"Bearer {SB_KEY}",
+        "apikey": SB_KEY,
         "Content-Type": "application/json", "Prefer": "return=representation",
     }
+    if SB_KEY.startswith("eyJ"):  # nur alte JWT-Keys gehören zusätzlich in "Authorization"
+        headers["Authorization"] = f"Bearer {SB_KEY}"
     headers.update(kw.pop("headers", {}))
     r = requests.request(method, f"{SB_URL}/rest/v1/{table}", headers=headers, timeout=30, **kw)
     if not r.ok:
@@ -146,22 +159,26 @@ def main():
     p.add_argument("--niche", required=True, help="slug aus Tabelle niches, z.B. fitness")
     p.add_argument("--query", required=True, help="Suchbegriff(e) für YouTube")
     p.add_argument("--pages", type=int, default=1, help="Suchseiten à 50 (je 100 Quota)")
-    p.add_argument("--region", default="DE")
+    p.add_argument("--region", default="DE", help="Land, z.B. DE, AT, CH")
+    p.add_argument("--strict-country", action="store_true",
+                   help="nur Kanäle, die das Land ausdrücklich angeben")
     p.add_argument("--language", default="de")
     p.add_argument("--dry-run", action="store_true", help="nur anzeigen, nichts speichern")
     a = p.parse_args()
 
     missing = [n for n, v in [("YOUTUBE_API_KEY", YT_KEY), ("SUPABASE_URL", SB_URL),
-                              ("SUPABASE_SERVICE_ROLE_KEY", SB_KEY)] if not v]
+                              ("SUPABASE_SECRET_KEY", SB_KEY)] if not v]
     if missing and not (a.dry_run and YT_KEY):
         sys.exit(f"Fehlt in .env: {', '.join(missing)}")
 
     ids = search_channel_ids(a.query, a.pages, a.region, a.language)
     print(f"{len(ids)} Kanäle gefunden, lade Details …")
-    hits = [c for c in channel_details(ids) if in_range(c)]
+    hits = [c for c in channel_details(ids)
+            if in_range(c) and country_ok(c, a.region, a.strict_country)]
     print(f"{len(hits)} davon haben {MIN_SUBS:,}–{MAX_SUBS:,} Abos:")
     for c in hits:
-        print(f"  {int(c['statistics']['subscriberCount']):>6}  {c['snippet']['title']}")
+        land = c["snippet"].get("country", "??")
+        print(f"  {int(c['statistics']['subscriberCount']):>6}  [{land}]  {c['snippet']['title']}")
 
     if a.dry_run or not hits:
         return
