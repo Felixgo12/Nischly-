@@ -6,6 +6,7 @@ Datenbank für Mikro-Influencer (1.000–10.000 Follower).
 - `scripts/youtube_finder.py` – YouTube-Suche im Terminal
 - `scripts/daily_discovery.py` – tägliche automatische Suche mit Prüfung (läuft über GitHub Actions, siehe unten)
 - `scripts/keywords.yml` – Stichworte pro Nische für die tägliche Suche
+- `landing/` – öffentliche Landingpage für nischly.de (siehe [landing/README.md](landing/README.md))
 - `web/` – Weboberfläche (Login, Suche, Tabelle, Export). Einrichtung: siehe [web/README.md](web/README.md)
 
 ## Tägliche Creator-Suche
