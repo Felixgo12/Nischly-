@@ -17,7 +17,7 @@ on:
         default: "9500"
 
 concurrency:
-  group: daily-discovery
+  group: youtube-quota
   cancel-in-progress: false
 
 jobs:

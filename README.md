@@ -28,3 +28,10 @@ Ablauf pro Stichwort:
 
 „Kontakt vorhanden“ (E-Mail oder Social-Link in der Beschreibung) ist kein Filter, sondern das Feld `has_contact`.
 Jeder Lauf wird in `discovery_runs` protokolliert.
+
+## Monatlicher Aktivitäts-Check
+
+`scripts/activity_check.py` läuft am 1. jedes Monats (`.github/workflows/activity-check.yml`, 30 Minuten vor der
+täglichen Suche) und prüft alle gespeicherten Kanäle. Kein Video in den letzten 60 Tagen → `accounts.inactive_since`
+wird gesetzt und der Creator aus den Nischen-Ordnern genommen (bleibt in der Datenbank, eigene Ordner bleiben).
+Wieder aktiv → zurück in die Nischen-Ordner. Von Hand: **Actions → Monatlicher Aktivitäts-Check → Run workflow**.

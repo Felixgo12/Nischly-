@@ -1,0 +1,40 @@
+# Monatlicher Aktivitäts-Check: prüft alle gespeicherten Kanäle auf ihr letztes Video.
+# Inaktive (kein Video in 60 Tagen) werden markiert und aus den Nischen-Ordnern genommen,
+# wieder aktive kommen zurück. Nutzt dieselben Secrets wie die tägliche Suche.
+name: Monatlicher Aktivitäts-Check
+
+on:
+  schedule:
+    # Am 1. jedes Monats um 05:00 UTC, also 30 Minuten VOR der täglichen Suche (05:30 UTC).
+    # Danach wäre die YouTube-Quota schon von der Suche aufgebraucht; die Suche nimmt
+    # an diesem Tag einfach den Rest.
+    - cron: "0 5 1 * *"
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: "Max. YouTube-Quota-Einheiten (ca. 1 pro Kanal)"
+        default: "5000"
+
+concurrency:
+  group: youtube-quota
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
+      - name: Kanäle prüfen
+        run: python scripts/activity_check.py
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          QUOTA_BUDGET: ${{ inputs.budget || '5000' }}
