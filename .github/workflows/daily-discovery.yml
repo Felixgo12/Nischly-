@@ -1,0 +1,41 @@
+# Tägliche Creator-Suche: läuft automatisch in GitHub, dein Laptop muss nicht an sein.
+# Benötigte Secrets (Repo -> Settings -> Secrets and variables -> Actions):
+#   YOUTUBE_API_KEY, SUPABASE_URL, SUPABASE_SECRET_KEY
+name: Tägliche Creator-Suche
+
+on:
+  schedule:
+    # 05:30 UTC = 6:30 Uhr deutscher Winterzeit / 7:30 Uhr Sommerzeit.
+    # Das ist kurz vor dem YouTube-Quota-Reset (Mitternacht US-Westküste = 9 Uhr bei uns),
+    # so nutzt der Job die Quota, die vom Vortag übrig ist, und die Weboberfläche
+    # hat danach wieder die vollen 10.000 Einheiten.
+    - cron: "30 5 * * *"
+  workflow_dispatch:          # zusätzlich per Knopf "Run workflow" startbar
+    inputs:
+      budget:
+        description: "Max. YouTube-Quota-Einheiten für diesen Lauf"
+        default: "9500"
+
+concurrency:
+  group: daily-discovery
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
+      - name: Suche starten
+        run: python scripts/daily_discovery.py
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          QUOTA_BUDGET: ${{ inputs.budget || '9500' }}

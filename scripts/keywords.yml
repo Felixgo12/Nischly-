@@ -1,0 +1,184 @@
+# Nischly – Stichwortliste für die tägliche YouTube-Suche
+# Schlüssel = slug aus der Tabelle niches. Pro Nische 8 Stichworte (144 insgesamt).
+# Neue Stichworte einfach ergänzen, der Job nimmt sie beim nächsten Lauf mit.
+# Entfernte Stichworte werden nicht mehr gesucht (ihr Verlauf bleibt in search_keywords).
+
+fitness:
+  - home workout deutsch
+  - krafttraining anfänger
+  - abnehmen erfahrung
+  - laufen training tipps
+  - calisthenics deutsch
+  - gym vlog deutsch
+  - yoga für anfänger deutsch
+  - fitness über 40
+
+food:
+  - rezepte schnell einfach
+  - vegan kochen deutsch
+  - meal prep deutsch
+  - backen rezept
+  - grillen bbq deutsch
+  - low carb rezepte
+  - foodvlog deutschland
+  - familienküche rezepte
+
+beauty:
+  - make up tutorial deutsch
+  - skincare routine deutsch
+  - drogerie haul
+  - haare stylen tutorial
+  - naturkosmetik selber machen
+  - nägel lackieren tutorial
+  - beauty über 50
+  - parfum review deutsch
+
+fashion:
+  - outfit ideen deutsch
+  - try on haul deutsch
+  - capsule wardrobe
+  - secondhand mode
+  - herrenmode tipps
+  - plus size fashion deutsch
+  - nachhaltige mode
+  - sneaker review deutsch
+
+travel:
+  - reise vlog deutsch
+  - vanlife deutsch
+  - städtetrip tipps
+  - backpacking deutsch
+  - reisen mit kindern
+  - camping deutschland
+  - urlaub günstig tipps
+  - wandern alpen vlog
+
+gaming:
+  - lets play deutsch
+  - minecraft deutsch
+  - indie games deutsch
+  - retro gaming deutsch
+  - gaming news deutsch
+  - nintendo switch deutsch
+  - strategiespiele deutsch
+  - brettspiele review
+
+tech:
+  - smartphone test deutsch
+  - pc bauen deutsch
+  - smart home deutsch
+  - apple tipps deutsch
+  - technik unboxing deutsch
+  - linux deutsch
+  - ki tools deutsch
+  - fotografie technik deutsch
+
+finance:
+  - etf sparplan
+  - finanzen für anfänger
+  - aktien investieren deutsch
+  - geld sparen tipps
+  - immobilien investieren deutsch
+  - steuern tipps deutsch
+  - passives einkommen deutsch
+  - budget planen
+
+parenting:
+  - mama vlog deutsch
+  - papa alltag
+  - schwangerschaft vlog
+  - familienalltag vlog
+  - baby tipps deutsch
+  - großfamilie vlog
+  - kleinkind beschäftigung
+  - erziehung tipps
+
+pets:
+  - hundetraining deutsch
+  - katzen vlog deutsch
+  - welpe erziehung
+  - pferd reiten vlog
+  - aquarium deutsch
+  - kaninchen haltung
+  - hund barfen
+  - tierarzt tipps
+
+diy:
+  - heimwerken tipps
+  - renovieren vlog
+  - möbel selber bauen
+  - holzarbeiten deutsch
+  - basteln ideen
+  - upcycling deutsch
+  - nähen anfänger
+  - werkstatt vlog deutsch
+
+garden:
+  - gemüsegarten anlegen
+  - balkon garten
+  - garten vlog deutsch
+  - hochbeet anlegen
+  - selbstversorger garten
+  - zimmerpflanzen pflege
+  - permakultur deutsch
+  - rasen pflege
+
+cars:
+  - auto vlog deutsch
+  - auto test deutsch
+  - oldtimer restaurieren
+  - motorrad vlog deutsch
+  - elektroauto erfahrung
+  - auto selber reparieren
+  - tuning deutsch
+  - wohnmobil ausbau
+
+music:
+  - gitarre lernen deutsch
+  - klavier lernen deutsch
+  - gesang tipps deutsch
+  - musik produzieren deutsch
+  - deutschrap newcomer
+  - cover song deutsch
+  - schlagzeug lernen
+  - singer songwriter deutsch
+
+education:
+  - nachhilfe mathe
+  - studium tipps
+  - deutsch lernen
+  - englisch lernen deutsch
+  - geschichte erklärt
+  - wissenschaft erklärt deutsch
+  - ausbildung erfahrung
+  - lernen tipps schule
+
+lifestyle:
+  - day in my life deutsch
+  - minimalismus deutsch
+  - morgenroutine deutsch
+  - studenten alltag vlog
+  - selbstständig vlog deutsch
+  - produktivität tipps deutsch
+  - wohnung einrichten
+  - putzroutine
+
+health:
+  - gesund ernähren tipps
+  - mentale gesundheit deutsch
+  - rücken übungen
+  - schlaf verbessern
+  - abnehmen ohne diät
+  - chronische krankheit vlog
+  - physiotherapie übungen
+  - darmgesundheit
+
+outdoor:
+  - wandern deutschland
+  - bushcraft deutsch
+  - angeln deutsch
+  - jagd deutsch
+  - klettern vlog
+  - mountainbike deutsch
+  - camping ausrüstung test
+  - survival deutsch
