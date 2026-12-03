@@ -6,7 +6,8 @@ import type { Hit, Rejected } from "@/lib/types";
  * Gleiche Logik wie scripts/youtube_finder.py, nur in TypeScript.
  * Den Abo-Bereich (im Skript fest 1.000–10.000) stellt man hier am Schieberegler ein.
  * Kosten (YouTube-Quota, 10.000 Einheiten/Tag gratis):
- *   1 Suchseite (50 Treffer) = 100 Einheiten, 50 Kanal-Details = 1 Einheit.
+ *   1 Suchseite (50 Treffer) = 100 Einheiten, 50 Kanal-Details = 1 Einheit,
+ *   Aktivitätsprüfung (letztes Video) = 1 Einheit pro Kanal im Abo-Bereich.
  */
 const YT_API = "https://www.googleapis.com/youtube/v3";
 
@@ -25,6 +26,7 @@ type Channel = {
     viewCount?: string;
     videoCount?: string;
   };
+  contentDetails?: { relatedPlaylists?: { uploads?: string } };
 };
 
 export async function yt(path: string, params: Record<string, string>) {
@@ -93,7 +95,7 @@ async function searchChannelIds(
 async function channelDetails(ids: string[]): Promise<Channel[]> {
   const out: Channel[] = [];
   for (let i = 0; i < ids.length; i += 50) {
-    const data = await yt("channels", { part: "snippet,statistics", id: ids.slice(i, i + 50).join(",") });
+    const data = await yt("channels", { part: "snippet,statistics,contentDetails", id: ids.slice(i, i + 50).join(",") });
     out.push(...(data.items ?? []));
   }
   return out;
@@ -136,6 +138,46 @@ function countryProblem(ch: Channel, country: string, strict: boolean): string |
   return c.toUpperCase() === country.toUpperCase() ? null : `Land: ${c.toUpperCase()}`;
 }
 
+/** Kanäle ohne Video in den letzten so vielen Tagen werden aussortiert (wie im täglichen Job). */
+export const MAX_DAYS_SINCE_UPLOAD = 60;
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Datum des neuesten Uploads (1 Einheit pro Kanal) oder null, wenn es keine Videos gibt. */
+async function lastUpload(ch: Channel): Promise<string | null> {
+  const playlistId = ch.contentDetails?.relatedPlaylists?.uploads;
+  if (!playlistId) return null;
+  try {
+    const data = await yt("playlistItems", { part: "contentDetails", playlistId, maxResults: "5" });
+    const dates: string[] = (data.items ?? [])
+      .map((it: { contentDetails: { videoPublishedAt?: string } }) => it.contentDetails.videoPublishedAt)
+      .filter(Boolean);
+    return dates.sort().at(-1) ?? null;
+  } catch (e) {
+    if (/\(404\)/.test((e as Error).message)) return null; // Kanal ohne Videos
+    throw e;
+  }
+}
+
+/** Prüft die Aktivität vieler Kanäle, höchstens 8 gleichzeitig. Gibt pro Kanal-ID den Ablehnungsgrund oder null. */
+async function activityProblems(channels: Channel[]): Promise<Map<string, string | null>> {
+  const out = new Map<string, string | null>();
+  let next = 0;
+  async function worker() {
+    while (next < channels.length) {
+      const ch = channels[next++];
+      const last = await lastUpload(ch);
+      if (!last) {
+        out.set(ch.id, "keine öffentlichen Videos");
+        continue;
+      }
+      const days = Math.floor((Date.now() - Date.parse(last)) / DAY);
+      out.set(ch.id, days > MAX_DAYS_SINCE_UPLOAD ? `letztes Video vor ${fmt.format(days)} Tagen` : null);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(8, channels.length) }, worker));
+  return out;
+}
+
 export type SearchOptions = {
   query: string;
   pages: number;
@@ -161,8 +203,16 @@ export async function findChannels(o: SearchOptions) {
   const details = await channelDetails(ids);
   const channels: Channel[] = [];
   const rejected: Rejected[] = [];
+  const candidates: Channel[] = [];
   for (const c of details) {
     const reason = rangeProblem(c, o.range) ?? countryProblem(c, o.region, o.strictCountry);
+    if (reason) rejected.push({ ...toHit(c), reason });
+    else candidates.push(c);
+  }
+  // Erst nach den kostenlosen Filtern die Aktivität prüfen (1 Einheit pro Kanal)
+  const activity = await activityProblems(candidates);
+  for (const c of candidates) {
+    const reason = activity.get(c.id);
     if (reason) rejected.push({ ...toHit(c), reason });
     else channels.push(c);
   }
@@ -172,7 +222,9 @@ export async function findChannels(o: SearchOptions) {
 /** Für "Vorschau speichern": nur die Details der schon gefundenen Kanäle neu laden (billig). */
 export async function channelsByIds(ids: string[], range: SubRange) {
   const clean = [...new Set(ids.filter((id) => /^UC[\w-]{22}$/.test(id)))].slice(0, 250);
-  return (await channelDetails(clean)).filter((c) => inRange(c, range));
+  const inRangeChannels = (await channelDetails(clean)).filter((c) => inRange(c, range));
+  const activity = await activityProblems(inRangeChannels);
+  return inRangeChannels.filter((c) => !activity.get(c.id));
 }
 
 export function toHit(ch: Channel): Hit {
