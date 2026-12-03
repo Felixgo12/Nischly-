@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import RangeSlider from "@/components/RangeSlider";
 import { STATUSES, type CreatorRow, type Folder, type Hit, type Niche, type Rejected } from "@/lib/types";
@@ -110,6 +111,13 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 
 export default function Home() {
   const router = useRouter();
+  // Anzahl offener Kanäle in der Prüfliste (für den Link oben)
+  const [reviewOpen, setReviewOpen] = useState(0);
+  useEffect(() => {
+    api<{ open: number }>("/api/review?count=1")
+      .then((r) => setReviewOpen(r.open))
+      .catch(() => {});
+  }, []);
   const [niches, setNiches] = useState<Niche[]>([]);
   const [folders, setFolders] = useState<Folder[]>([]);
 
@@ -518,9 +526,14 @@ export default function Home() {
     <main className="page">
       <header className="top">
         <h1>Nischly</h1>
-        <button className="link" onClick={logout}>
-          Ausloggen
-        </button>
+        <div className="actions" style={{ alignItems: "center" }}>
+          <Link href="/pruefliste">
+            Prüfliste{reviewOpen ? ` (${fmt.format(reviewOpen)})` : ""}
+          </Link>
+          <button className="link" onClick={logout}>
+            Ausloggen
+          </button>
+        </div>
       </header>
 
       <div className="layout">
