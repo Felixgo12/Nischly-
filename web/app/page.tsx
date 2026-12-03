@@ -510,6 +510,21 @@ export default function Home() {
     }
   }
 
+  /** Nische ändern: ersetzt die bisherige(n) Nische(n) und verschiebt in den passenden Nischen-Ordner. */
+  async function setCreatorNiche(row: CreatorRow, slug: string) {
+    if (!slug) return;
+    try {
+      await api(`/api/creators/${row.creator_id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ niche: slug }),
+      });
+      await Promise.all([loadRows(), loadFolders()]);
+    } catch (e) {
+      setTableError((e as Error).message);
+    }
+  }
+
   async function logout() {
     await supabaseBrowser().auth.signOut();
     router.replace("/login");
@@ -1119,7 +1134,20 @@ export default function Home() {
                       ) : (
                         <>
                           <td className="num">{r.followers_current == null ? "–" : fmt.format(r.followers_current)}</td>
-                          <td>{r.niche_names}</td>
+                          <td>
+                            <select
+                              value={r.niche_slugs[0] ?? ""}
+                              title={r.niche_names || "Keine Nische"}
+                              onChange={(e) => setCreatorNiche(r, e.target.value)}
+                            >
+                              {!r.niche_slugs.length && <option value="">–</option>}
+                              {niches.map((x) => (
+                                <option key={x.slug} value={x.slug}>
+                                  {x.name}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
                           <td>{(r.folder_ids ?? []).map(folderName).filter(Boolean).join(", ")}</td>
                           <td>{r.country ?? "–"}</td>
                           <td>

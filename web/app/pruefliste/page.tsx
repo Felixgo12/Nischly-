@@ -13,6 +13,7 @@ type Row = {
   url: string;
   country: string | null;
   followers: number | null;
+  niche_slug: string | null;
   niche_name: string | null;
   keyword: string | null;
   quality_score: number;
@@ -56,6 +57,36 @@ export default function Pruefliste() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
+  const [allNiches, setAllNiches] = useState<{ slug: string; name: string }[]>([]);
+
+  useEffect(() => {
+    api<{ slug: string; name: string }[]>("/api/niches")
+      .then(setAllNiches)
+      .catch((e) => setError(e.message));
+  }, []);
+
+  /** Nische ändern (eine oder mehrere Zeilen). Bei übernommenen Kanälen auch in der Datenbank + Ordner. */
+  async function changeNiche(ids: string[], slug: string) {
+    if (!ids.length || !slug) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids, action: "niche", niche: slug }),
+      });
+      const name = allNiches.find((x) => x.slug === slug)?.name ?? slug;
+      setRows((old) =>
+        old.map((r) => (ids.includes(r.platform_id) ? { ...r, niche_slug: slug, niche_name: name } : r)),
+      );
+      setInfo(`Nische von ${ids.length} Kanal${ids.length === 1 ? "" : "en"} auf „${name}“ geändert.`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const load = useCallback(async (t: Tab) => {
     setLoading(true);
@@ -115,7 +146,8 @@ export default function Pruefliste() {
 
       <section className="card">
         <p className="muted small">
-          Hier landen Kanäle aus der täglichen Suche, die alle Pflichtregeln erfüllen, deren Score aber unter 75
+          Die Nische kannst du pro Kanal im Auswahlfeld ändern (oder für mehrere per Häkchen). Beim Übernehmen
+          landet der Kanal dann im Ordner der gewählten Nische. Hier landen Kanäle aus der täglichen Suche, die alle Pflichtregeln erfüllen, deren Score aber unter 75
           liegt. Daneben steht jeweils, woran es lag. <strong>Übernehmen</strong> legt den Kanal in der Datenbank
           und im passenden Nischen-Ordner an.
         </p>
@@ -151,6 +183,19 @@ export default function Pruefliste() {
           {selected.size > 0 && (
             <div className="bulk">
               <strong>{selected.size} ausgewählt</strong>
+              <select
+                value=""
+                disabled={busy}
+                onChange={(e) => changeNiche([...selected], e.target.value)}
+                aria-label="Nische der ausgewählten ändern"
+              >
+                <option value="">Nische ändern …</option>
+                {allNiches.map((x) => (
+                  <option key={x.slug} value={x.slug}>
+                    {x.name}
+                  </option>
+                ))}
+              </select>
               {tab !== "freigegeben" && (
                 <button className="primary" disabled={busy} onClick={() => act([...selected], "approve")}>
                   Übernehmen
@@ -181,7 +226,6 @@ export default function Pruefliste() {
             <table>
               <thead>
                 <tr>
-                  {tab !== "freigegeben" && (
                     <th className="cb">
                       <input
                         type="checkbox"
@@ -192,7 +236,6 @@ export default function Pruefliste() {
                         aria-label="Alle auswählen"
                       />
                     </th>
-                  )}
                   <th>Kanal</th>
                   <th className="num">Score</th>
                   <th>Warum nicht direkt übernommen</th>
@@ -210,7 +253,6 @@ export default function Pruefliste() {
               <tbody>
                 {shown.map((r) => (
                   <tr key={r.platform_id} className={selected.has(r.platform_id) ? "sel" : ""}>
-                    {tab !== "freigegeben" && (
                       <td className="cb">
                         <input
                           type="checkbox"
@@ -219,7 +261,6 @@ export default function Pruefliste() {
                           aria-label={`${r.name} auswählen`}
                         />
                       </td>
-                    )}
                     <td>
                       <a href={r.url} target="_blank" rel="noreferrer">
                         {r.name}
@@ -237,7 +278,21 @@ export default function Pruefliste() {
                         ))}
                       </ul>
                     </td>
-                    <td>{r.niche_name ?? "–"}</td>
+                    <td>
+                      <select
+                        value={r.niche_slug ?? ""}
+                        disabled={busy}
+                        onChange={(e) => changeNiche([r.platform_id], e.target.value)}
+                        aria-label={`Nische von ${r.name}`}
+                      >
+                        {!r.niche_slug && <option value="">–</option>}
+                        {allNiches.map((x) => (
+                          <option key={x.slug} value={x.slug}>
+                            {x.name}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
                     <td className="num">{n(r.followers)}</td>
                     <td className="num">{n(r.avg_views_recent)}</td>
                     <td className="num">{r.engagement_rate == null ? "–" : pctFmt.format(r.engagement_rate)}</td>

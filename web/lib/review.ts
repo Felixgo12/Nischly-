@@ -133,3 +133,32 @@ export async function decide(ids: string[], status: "freigegeben" | "abgelehnt" 
   }
   return done;
 }
+
+/**
+ * Nische in der Prüfliste ändern. Ist der Kanal schon übernommen, wird auch der
+ * gespeicherte Creator umgestellt (inkl. Nischen-Ordner).
+ */
+export async function setReviewNiche(ids: string[], nicheSlug: string) {
+  const sb = supabaseAdmin();
+  const clean = [...new Set(ids.filter((id) => /^UC[\w-]{22}$/.test(id)))];
+  if (!clean.length) return 0;
+  const { error } = await sb.from("channel_review").update({ niche_slug: nicheSlug }).in("platform_id", clean);
+  if (error) throw new Error(error.message);
+  const { data: accounts, error: accErr } = await sb
+    .from("accounts")
+    .select("creator_id")
+    .eq("platform", "youtube")
+    .in("platform_id", clean);
+  if (accErr) throw new Error(accErr.message);
+  for (const a of accounts ?? []) await setCreatorNiche(a.creator_id, nicheSlug);
+  return clean.length;
+}
+
+/** Nische eines gespeicherten Creators ersetzen und Nischen-Ordner anpassen (SQL-Funktion). */
+export async function setCreatorNiche(creatorId: string, nicheSlug: string) {
+  const { error } = await supabaseAdmin().rpc("set_creator_niche", {
+    p_creator: creatorId,
+    p_niche_slug: nicheSlug,
+  });
+  if (error) throw new Error(error.message);
+}
