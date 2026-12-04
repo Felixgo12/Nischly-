@@ -5,11 +5,15 @@ name: Tägliche Creator-Suche
 
 on:
   schedule:
-    # 05:30 UTC = 6:30 Uhr deutscher Winterzeit / 7:30 Uhr Sommerzeit.
+    # 05:17 UTC = 6:17 Uhr deutscher Winterzeit / 7:17 Uhr Sommerzeit (krumme Minute, weil
+    # GitHub zur vollen und halben Stunde am stärksten ausgelastet ist).
     # Das ist kurz vor dem YouTube-Quota-Reset (Mitternacht US-Westküste = 9 Uhr bei uns),
     # so nutzt der Job die Quota, die vom Vortag übrig ist, und die Weboberfläche
     # hat danach wieder die vollen 10.000 Einheiten.
-    - cron: "30 5 * * *"
+    - cron: "17 5 * * *"
+    # Ersatztermin: GitHub lässt geplante Läufe bei hoher Last manchmal ausfallen.
+    # Lief die Suche heute schon, beendet sich dieser Lauf sofort (--once-per-day).
+    - cron: "47 6 * * *"
   workflow_dispatch:          # zusätzlich per Knopf "Run workflow" startbar
     inputs:
       budget:
@@ -33,7 +37,8 @@ jobs:
           cache-dependency-path: scripts/requirements.txt
       - run: pip install -r scripts/requirements.txt
       - name: Suche starten
-        run: python scripts/daily_discovery.py
+        # Geplante Läufe nur einmal pro Tag, Knopfdruck ("Run workflow") läuft immer
+        run: python scripts/daily_discovery.py ${{ github.event_name == 'schedule' && '--once-per-day' || '' }}
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
