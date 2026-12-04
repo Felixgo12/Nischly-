@@ -425,7 +425,17 @@ def main():
                    help="höchstens so viele YouTube-Quota-Einheiten verbrauchen")
     p.add_argument("--max-keywords", type=int, default=None, help="höchstens so viele Stichworte")
     p.add_argument("--dry-run", action="store_true", help="nur anzeigen, nichts speichern")
+    p.add_argument("--once-per-day", action="store_true",
+                   help="nichts tun, wenn heute (UTC) schon ein Lauf mit Suchen stattgefunden hat")
     a = p.parse_args()
+
+    if a.once_per_day and SB_URL and SB_KEY:
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%dT00:00:00+00:00")
+        done = sb("GET", "discovery_runs", params={
+            "started_at": f"gte.{today}", "searches": "gt.0", "select": "id", "limit": 1})
+        if done:
+            print("Heute lief die Suche schon, nichts zu tun.")
+            return
 
     missing = [n for n, v in [("YOUTUBE_API_KEY", YT_KEY), ("SUPABASE_URL", SB_URL),
                               ("SUPABASE_SECRET_KEY", SB_KEY)] if not v]

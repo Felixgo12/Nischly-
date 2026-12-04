@@ -5,10 +5,10 @@ name: Monatlicher Aktivitäts-Check
 
 on:
   schedule:
-    # Am 1. jedes Monats um 05:00 UTC, also 30 Minuten VOR der täglichen Suche (05:30 UTC).
+    # Am 1. jedes Monats um 04:47 UTC, also 30 Minuten VOR der täglichen Suche (05:17 UTC).
     # Danach wäre die YouTube-Quota schon von der Suche aufgebraucht; die Suche nimmt
     # an diesem Tag einfach den Rest.
-    - cron: "0 5 1 * *"
+    - cron: "47 4 1 * *"
   workflow_dispatch:
     inputs:
       budget:
